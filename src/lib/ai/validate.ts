@@ -11,7 +11,7 @@
  */
 import { z } from "zod";
 import { KARATS, normalizeDigits, type Karat } from "@/lib/pricing";
-import { CATEGORIES, DESC_LANGS, type DescLang, type Descriptions, type AiSuggestions } from "./shared";
+import { CATEGORIES, CLASP, DESC_LANGS, type DescLang, type Descriptions, type AiSuggestions, type PieceBox } from "./shared";
 
 export { CATEGORIES, DESC_LANGS, type Category, type DescLang, type Descriptions, type AiSuggestions } from "./shared";
 
@@ -22,7 +22,7 @@ export const PHOTO_PROBLEMS = ["no_jewellery", "too_blurry", "too_dark"] as cons
 export const AI_FILL_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["photo", "name", "category", "karat_text", "karat", "scale_text", "weight_g", "descriptions"],
+  required: ["photo", "name", "category", "karat_text", "karat", "scale_text", "weight_g", "descriptions", "clasp", "piece_box"],
   properties: {
     photo: { type: "string", enum: ["ok", ...PHOTO_PROBLEMS] },
     name: { type: "string" },
@@ -37,6 +37,18 @@ export const AI_FILL_SCHEMA = {
       required: [...DESC_LANGS],
       properties: { en: { type: "string" }, ar: { type: "string" }, hi: { type: "string" }, ml: { type: "string" } },
     },
+    clasp: { type: "string", enum: [...CLASP] },
+    piece_box: {
+      anyOf: [
+        {
+          type: "object",
+          additionalProperties: false,
+          required: ["x0", "y0", "x1", "y1"],
+          properties: { x0: { type: "number" }, y0: { type: "number" }, x1: { type: "number" }, y1: { type: "number" } },
+        },
+        { type: "null" },
+      ],
+    },
   },
 } as const;
 
@@ -50,6 +62,9 @@ const Reply = z.object({
   scale_text: z.string(),
   weight_g: z.number().nullable(),
   descriptions: z.object({ en: z.string(), ar: z.string(), hi: z.string(), ml: z.string() }),
+  // Older replies (and some tests) have neither; treat as unknown.
+  clasp: z.enum(CLASP).optional(),
+  piece_box: z.object({ x0: z.number(), y0: z.number(), x1: z.number(), y1: z.number() }).nullable().optional(),
 });
 
 
@@ -91,6 +106,19 @@ export function checkWeight(weight: number | null, scaleText: string): string | 
   return frac ? `${Number(intPart)}.${frac}` : String(Number(intPart)); // keep the decimals as displayed
 }
 
+/**
+ * The piece's box is kept when it is inside the photo and big enough to be a piece, not a speck.
+ * It's only used to frame the white-background version; a wrong box is harmless there because the
+ * crop has a wide margin and staff can switch any photo back to the original.
+ */
+export function checkBox(b: { x0: number; y0: number; x1: number; y1: number } | null | undefined): PieceBox | null {
+  if (!b) return null;
+  const v = [b.x0, b.y0, b.x1, b.y1];
+  if (!v.every((n) => Number.isFinite(n) && n >= 0 && n <= 1)) return null;
+  if (b.x1 - b.x0 < 0.05 || b.y1 - b.y0 < 0.05) return null;
+  return { x0: b.x0, y0: b.y0, x1: b.x1, y1: b.y1 };
+}
+
 /** Karat is kept only with readable evidence (a stamp, tag or label), as the brief asks. */
 export function checkKarat(karat: number | null, karatText: string): Karat | null {
   if (karat === null || !(KARATS as readonly number[]).includes(karat)) return null;
@@ -128,7 +156,11 @@ export function checkAiReply(raw: unknown): AiCheck {
     if (d) descriptions[lang] = d;
     else if (r.descriptions[lang].trim()) dropped.push(`description_${lang}`);
   }
-  return { ok: true, suggestions: { name, category: r.category, karat, weight_g: weight, descriptions }, dropped };
+  return {
+    ok: true,
+    suggestions: { name, category: r.category, karat, weight_g: weight, descriptions, clasp: r.clasp ?? "none", box: checkBox(r.piece_box) },
+    dropped,
+  };
 }
 
 /** Parses Claude's text reply. Structured outputs make this JSON; a failure is still handled. */

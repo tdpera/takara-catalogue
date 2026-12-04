@@ -17,6 +17,8 @@ import { dirFor, isLocale, LOCALE_NAMES, LOCALES, makeT, type Locale, type Messa
 import { I18nProvider } from "@/i18n/client";
 import { PublicSpin, ViewBeacon } from "./parts";
 import { ChooseBar, ChooserProvider, ChooseToggle, Watermark } from "./chooser";
+import { TrayDetails } from "./details";
+import type { CustomerHd, CustomerPhoto } from "@/lib/site-data";
 import { Logo } from "@/components/icons";
 import { Odometer } from "@/components/Odometer";
 import { TiltTile } from "@/components/TiltTile";
@@ -29,6 +31,10 @@ type SharedPiece = {
   descriptions: Partial<Record<Locale, string>>;
   photo: { path: string; thumb: string | null } | null;
   spin: { path: string; small: string | null; frames: number; cols: number } | null;
+  /** The main photo and close-ups as customers see them (white when ready), the HD 360°, the 3D model. */
+  photos?: CustomerPhoto[];
+  hd?: CustomerHd;
+  model?: { path: string } | null;
 };
 type Shared =
   | { status: "expired"; shop: string }
@@ -69,7 +75,9 @@ export default async function SharedPage({ params, searchParams }: { params: Pro
   }
 
   const rates = toRateMap(share.rates);
-  const paths = share.pieces.flatMap((p) => [p.photo?.path, p.photo?.thumb, p.spin?.path].filter((x): x is string => !!x));
+  const paths = share.pieces.flatMap((p) =>
+    [p.photo?.path, p.photo?.thumb, p.spin?.path, ...(p.photos ?? []).flatMap((ph) => [ph.path, ph.thumb]), p.model?.path].filter((x): x is string => !!x),
+  );
   const [urls, logos] = await Promise.all([
     mediaSigner().sign(paths, 24 * 3600),
     share.logo ? mediaSigner("branding").sign([share.logo], 24 * 3600) : Promise.resolve(new Map<string, string>()),
@@ -148,6 +156,21 @@ export default async function SharedPage({ params, searchParams }: { params: Pro
                     <Watermark text={share.shop} />
                   </div>
                   <div className="space-y-1.5 pt-4">
+                    {((p.photos?.length ?? 0) > 1 || p.hd || p.model) && (
+                      <TrayDetails
+                        token={token}
+                        pieceId={p.id}
+                        name={p.name}
+                        shop={share.shop}
+                        photos={(p.photos ?? []).flatMap((ph) => {
+                          const src = urls.get(ph.path);
+                          return src ? [{ key: ph.path, src, thumb: (ph.thumb && urls.get(ph.thumb)) || null, part: ph.part }] : [];
+                        })}
+                        spin={spin && p.spin ? { src: spin, frames: p.spin.frames, cols: p.spin.cols } : null}
+                        hdFrames={p.hd?.frames ?? null}
+                        model={p.model && urls.get(p.model.path) ? { url: urls.get(p.model.path)! } : null}
+                      />
+                    )}
                     <h2 className="font-display text-[1.5rem] leading-tight [overflow-wrap:anywhere]">{p.name}</h2>
                     <p className="text-[12px] font-medium tracking-[0.06em] text-muted">
                       <span dir="ltr" className="num font-medium">{p.karat}K · {formatGrams(p.gross_g)} · {p.sku}</span> · {t(`categories.${p.category}` as MessageKey)}

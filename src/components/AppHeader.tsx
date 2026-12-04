@@ -48,7 +48,7 @@ export async function AppHeader({
                 <IconPlus size={15} className="stroke-[2.4]" /> {t("home.addPiece")}
               </Link>
             </span>
-            <QueueStatus userId={user.id} />
+            <QueueStatus userId={user.id} shopId={current.shop_id} />
             <LanguagePicker compact />
           </div>
         </div>

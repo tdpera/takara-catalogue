@@ -10,20 +10,14 @@ import { priceOf, type Karat } from "./pricing";
 import { formatAED } from "./format";
 import type { Filters, Status } from "./catalogue-filters";
 import type { Category, Descriptions } from "./ai/shared";
+import { hdFrames, hdOf, orderedPhotos, shownHdDir, shownPhoto, whiteShown, type MediaRecord } from "./media-view";
 
 /** Signed image URLs last 6 hours. The service worker caches the files by path, so a new
  * signature doesn't mean a new download (see public/sw.js). */
 const URL_TTL_S = 6 * 3600;
 
-type MediaRow = {
-  id: string;
-  type: "photo" | "spin_sprite" | "spin_video";
-  storage_path: string;
-  thumb_path: string | null;
-  frames: number | null;
-  cols: number | null;
-  bytes: number | null;
-};
+type MediaRow = MediaRecord & { frames: number | null; cols: number | null; bytes?: number | null };
+const MEDIA_COLS = "id, type, part, storage_path, thumb_path, frames, cols, cell_px, sort_order, created_at, clean_path, clean_thumb_path, clean_status, clean_frames, use_clean";
 type PieceRow = {
   id: string;
   sku: string;
@@ -68,7 +62,11 @@ export async function sign(paths: (string | null | undefined)[]) {
   return new Map((data ?? []).filter((d) => d.signedUrl && d.path).map((d) => [d.path!, d.signedUrl]));
 }
 
-const photoOf = (m: MediaRow[]) => m.find((x) => x.type === "photo");
+/** The main photo as customers see it (white when ready), for cards. */
+const photoOf = (m: MediaRow[]) => {
+  const p = orderedPhotos(m)[0];
+  return p ? { ...p, ...{ thumb_path: shownPhoto(p).thumb } } : undefined;
+};
 const spinOf = (m: MediaRow[]) => m.find((x) => x.type === "spin_sprite" && x.frames && x.cols);
 
 export async function listCards(shopId: string, f: Filters): Promise<{ cards: Card[]; total: number }> {
@@ -76,7 +74,7 @@ export async function listCards(shopId: string, f: Filters): Promise<{ cards: Ca
   let query = supabase
     .from("pieces")
     .select(
-      "id, sku, name, category, karat, gross_g, stone_g, making_per_g, making_flat, extras_aed, status, on_website, piece_media(id, type, storage_path, thumb_path, frames, cols)",
+      `id, sku, name, category, karat, gross_g, stone_g, making_per_g, making_flat, extras_aed, status, on_website, piece_media(${MEDIA_COLS})`,
       { count: "exact" },
     )
     .eq("shop_id", shopId);
@@ -118,11 +116,30 @@ export async function listCards(shopId: string, f: Filters): Promise<{ cards: Ca
   return { cards, total: count ?? cards.length };
 }
 
+/** One photo on the piece page. `full`/`thumb` are what customers see; `original` is set when that's the white version. */
+export type PiecePhoto = {
+  id: string;
+  part: string;
+  full: string;
+  thumb: string | null;
+  original: { full: string; thumb: string | null } | null;
+  clean: { status: string; useClean: boolean };
+};
+export type PieceHd = { id: string; frames: number; urls: string[]; white: boolean; status: string; done: number; useClean: boolean };
+export type PieceModel = { id: string; url: string | null; job: ModelJob | null; showCustomers: boolean };
+export type ModelJob = { status: "running" | "ok" | "failed"; service?: string; started_at?: string; finished_at?: string; error?: string; seconds?: number; cost_usd?: number };
+
 export type PieceDetail = Omit<PieceRow, "piece_media"> & {
   shop_id: string;
+  /** The main photo as taken (the edit page shows it). */
   photo: { full: string; thumb: string | null; path: string } | null;
+  photos: PiecePhoto[];
   spin: Spin | null;
+  hd: PieceHd | null;
+  model: PieceModel | null;
   hasVideo: boolean;
+  /** The stored turntable video (to remake the 360° in HD). */
+  video: { url: string; path: string } | null;
 };
 
 /** One piece for the detail and edit pages, or null if it doesn't exist or isn't visible. */
@@ -132,20 +149,53 @@ export async function getPiece(id: string): Promise<PieceDetail | null> {
   const { data, error } = await supabase
     .from("pieces")
     .select(
-      "id, sku, name, category, karat, gross_g, stone_g, making_per_g, making_flat, extras_aed, status, on_website, sold_via, descriptions, created_by, created_at, shop_id, piece_media(id, type, storage_path, thumb_path, frames, cols, bytes)",
+      `id, sku, name, category, karat, gross_g, stone_g, making_per_g, making_flat, extras_aed, status, on_website, sold_via, descriptions, created_by, created_at, shop_id, piece_media(${MEDIA_COLS}, bytes, job, show_customers)`,
     )
     .eq("id", id)
     .maybeSingle<PieceRow & { shop_id: string }>();
   if (error) throw error;
   if (!data) return null;
-  const photo = photoOf(data.piece_media);
-  const spin = spinOf(data.piece_media);
-  const urls = await sign([photo?.storage_path, photo?.thumb_path, spin?.storage_path]);
+  const media = data.piece_media;
+  const photos = orderedPhotos(media);
+  const spin = spinOf(media);
+  const hd = hdOf(media);
+  const hdPaths = hd ? hdFrames(shownHdDir(hd), hd.frames!) : [];
+  const model = media.filter((m) => m.type === "model_3d").sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0];
+  const video = media.find((m) => m.type === "spin_video");
+  const urls = await sign([
+    ...photos.flatMap((p) => [p.storage_path, p.thumb_path, whiteShown(p) ? p.clean_path : null, whiteShown(p) ? p.clean_thumb_path : null]),
+    spin?.storage_path,
+    ...hdPaths,
+    model?.job?.status === "ok" ? model.storage_path : null,
+    video?.storage_path,
+  ]);
   const { piece_media, ...rest } = data;
+  void piece_media;
+  const main = photos[0];
   return {
     ...rest,
-    photo: photo && urls.get(photo.storage_path) ? { full: urls.get(photo.storage_path)!, thumb: (photo.thumb_path && urls.get(photo.thumb_path)) || null, path: photo.storage_path } : null,
+    photo: main && urls.get(main.storage_path) ? { full: urls.get(main.storage_path)!, thumb: (main.thumb_path && urls.get(main.thumb_path)) || null, path: main.storage_path } : null,
+    photos: photos.flatMap((p): PiecePhoto[] => {
+      const orig = urls.get(p.storage_path);
+      if (!orig) return [];
+      const origThumb = (p.thumb_path && urls.get(p.thumb_path)) || null;
+      const white = whiteShown(p) ? urls.get(p.clean_path!) : undefined;
+      const clean = { status: p.clean_status ?? "none", useClean: p.use_clean !== false };
+      return [
+        white
+          ? { id: p.id, part: p.part ?? "main", full: white, thumb: (p.clean_thumb_path && urls.get(p.clean_thumb_path)) || origThumb, original: { full: orig, thumb: origThumb }, clean }
+          : { id: p.id, part: p.part ?? "main", full: orig, thumb: origThumb, original: null, clean },
+      ];
+    }),
     spin: spin && urls.get(spin.storage_path) ? { src: urls.get(spin.storage_path)!, frames: spin.frames!, cols: spin.cols! } : null,
-    hasVideo: piece_media.some((m) => m.type === "spin_video"),
+    hd:
+      hd && hdPaths.every((p) => urls.has(p))
+        ? { id: hd.id, frames: hd.frames!, urls: hdPaths.map((p) => urls.get(p)!), white: whiteShown(hd), status: hd.clean_status ?? "none", done: hd.clean_frames ?? 0, useClean: hd.use_clean !== false }
+        : null,
+    model: model
+      ? { id: model.id, url: model.job?.status === "ok" ? urls.get(model.storage_path) ?? null : null, job: (model.job as ModelJob | null) ?? null, showCustomers: !!model.show_customers }
+      : null,
+    hasVideo: !!video,
+    video: video && urls.get(video.storage_path) ? { url: urls.get(video.storage_path)!, path: video.storage_path } : null,
   };
 }

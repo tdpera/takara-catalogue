@@ -16,7 +16,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..");
 const tmp = join(here, ".tmp");
 const args = process.argv.slice(2);
-const ALL = ["capture", "ai", "catalogue", "share", "site"];
+const ALL = ["capture", "ai", "catalogue", "share", "site", "media"];
 const suites = args.filter((a) => ALL.includes(a));
 
 if (!args.includes("--yes")) {
@@ -32,6 +32,11 @@ const env = {
   E2E_TMP: tmp,
   ANTHROPIC_BASE_URL: "http://127.0.0.1:4010",
   ANTHROPIC_API_KEY: "sk-ant-e2e-placeholder",
+  // White backgrounds and the 3D pilot go to a local stand-in (e2e/mock-services.cjs).
+  REPLICATE_BASE_URL: "http://127.0.0.1:4011",
+  REPLICATE_API_TOKEN: "r8_e2e-placeholder",
+  PHOTOROOM_BASE_URL: "http://127.0.0.1:4011",
+  PHOTOROOM_API_KEY: "e2e-photoroom",
   PORT: "3000",
 };
 
@@ -42,9 +47,11 @@ const run = (cmd, a, opts = {}) => {
 
 if (!args.includes("--no-build")) run("pnpm", ["build"]);
 const mock = spawn("node", [join(here, "mock-claude.cjs")], { cwd: root, env, stdio: "ignore" });
+const services = spawn("node", [join(here, "mock-services.cjs")], { cwd: root, env, stdio: "ignore" });
 const app = spawn("pnpm", ["start"], { cwd: root, env, stdio: "ignore", detached: true });
 const stop = () => {
   mock.kill();
+  services.kill();
   try {
     process.kill(-app.pid);
   } catch {}

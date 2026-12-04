@@ -14,6 +14,10 @@ import { PieceMedia } from "@/components/piece/PieceMedia";
 import { DescriptionTabs } from "@/components/piece/DescriptionTabs";
 import { StatusControl } from "@/components/piece/StatusControl";
 import { WebsiteToggle } from "@/components/piece/WebsiteToggle";
+import { WhiteControls, type WhiteItem } from "@/components/piece/WhiteControls";
+import { Model3dPanel } from "@/components/piece/Model3dPanel";
+import type { GalleryPhoto } from "@/components/PhotoGallery";
+import { CLASP_NOTE_CATEGORIES } from "@/lib/ai/shared";
 import { suggestSoldVia } from "@/lib/sold";
 import { siteAddress } from "@/lib/site-host";
 import { appOrigin } from "@/lib/site-origin";
@@ -32,12 +36,26 @@ export default async function PiecePage({ params }: { params: Promise<{ id: stri
   const role = memberships.find((m) => m.shop_id === shopId)?.role;
   const canEdit = piece.created_by === user.id || role === "owner" || role === "manager";
   const isAdmin = role === "owner" || role === "manager";
-  const [{ rates, vatEnabled }, suggestion, { data: site }] = await Promise.all([
+  const [{ rates, vatEnabled }, suggestion, { data: site }, { data: shop }] = await Promise.all([
     getShopPricing(shopId),
     piece.status === "sold" || piece.status === "reserved" ? suggestSoldVia(supabase, piece.id) : Promise.resolve(null),
     supabase.from("shop_sites").select("slug, published").eq("shop_id", shopId).maybeSingle<{ slug: string; published: boolean }>(),
+    supabase.from("shops").select("model3d_pilot").eq("id", shopId).maybeSingle<{ model3d_pilot: boolean }>(),
   ]);
   const siteUrl = site?.published ? `${siteAddress(site.slug, await appOrigin())}/p/${piece.sku}` : null;
+
+  // Staff see each photo as customers will (white when it's ready) and can flip to the original.
+  const photos: GalleryPhoto[] = piece.photos.map((p) => ({ key: p.id, src: p.full, thumb: p.thumb, part: p.part, original: p.original ? { src: p.original.full, thumb: p.original.thumb } : null }));
+  const whiteItems: WhiteItem[] = [
+    ...piece.photos
+      .filter((p) => p.clean.status !== "none")
+      .map((p): WhiteItem => ({ id: p.id, kind: "photo", part: p.part, thumb: p.thumb, status: p.clean.status, useClean: p.clean.useClean })),
+    ...(piece.hd && piece.hd.status !== "none"
+      ? [{ id: piece.hd.id, kind: "hd" as const, part: "main", thumb: piece.hd.urls[0] ?? null, status: piece.hd.status, useClean: piece.hd.useClean, done: piece.hd.done, frames: piece.hd.frames }]
+      : []),
+  ];
+  const noClaspPhoto = (CLASP_NOTE_CATEGORIES as readonly string[]).includes(piece.category) && !piece.photos.some((p) => p.part === "clasp");
+  const pilot = !!shop?.model3d_pilot && isAdmin;
 
   return (
     <>
@@ -46,7 +64,23 @@ export default async function PiecePage({ params }: { params: Promise<{ id: stri
         <BackLink pieceId={piece.id} label={t("piece.back")} />
         <div className="mt-1 grid gap-6 md:grid-cols-[1.1fr_1fr] md:items-start md:gap-10">
           <div className="md:sticky md:top-32">
-            <PieceMedia name={piece.name} photo={piece.photo} spin={piece.spin} />
+            <PieceMedia
+              name={piece.name}
+              photos={photos}
+              spin={piece.spin}
+              hd={piece.hd ? { frames: piece.hd.frames, urls: piece.hd.urls } : null}
+              model={piece.model?.url ? { url: piece.model.url } : null}
+            />
+            {noClaspPhoto && (
+              <p className="mt-3 flex flex-wrap items-center justify-center gap-x-2 text-center text-sm text-muted">
+                <span>{t("closeup.noClaspNote")}</span>
+                {canEdit && (
+                  <Link href={`/p/${piece.id}/edit#closeups`} className="underline underline-offset-4 hover:text-ink">
+                    {t("closeup.addClasp")}
+                  </Link>
+                )}
+              </p>
+            )}
           </div>
 
           <div className="space-y-5">
@@ -89,6 +123,18 @@ export default async function PiecePage({ params }: { params: Promise<{ id: stri
             {site && (isAdmin || piece.on_website) && (
               <section className={card}>
                 <WebsiteToggle pieceId={piece.id} on={piece.on_website} canChange={isAdmin} url={piece.on_website && piece.status !== "sold" ? siteUrl : null} />
+              </section>
+            )}
+
+            {whiteItems.length > 0 && (
+              <section className={card}>
+                <WhiteControls pieceId={piece.id} shopId={shopId} items={whiteItems} canEdit={canEdit} />
+              </section>
+            )}
+
+            {pilot && (
+              <section className={card}>
+                <Model3dPanel pieceId={piece.id} model={piece.model ? { id: piece.model.id, job: piece.model.job, showCustomers: piece.model.showCustomers } : null} hasVideo={piece.hasVideo} />
               </section>
             )}
 

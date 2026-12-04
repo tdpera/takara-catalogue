@@ -40,3 +40,23 @@ export async function requestAiFill(image: Blob, shopId: string, pieceId: string
   if (data && !data.ok && KNOWN.has(data.error)) return { ok: false, error: data.error as AiFillError, retryAfterS: data.retryAfterS };
   return { ok: false, error: res.status === 413 ? "too_large" : res.status >= 500 ? "busy" : "error" };
 }
+
+export type CloseUpCheck = { ok: true; showsPart: boolean; sharp: boolean } | { ok: false; error: string };
+
+/** Asks whether a close-up shows its part sharply. Never throws; any failure is { ok: false }. */
+export async function requestCloseUpCheck(image: Blob, shopId: string, pieceId: string, part: string, signal?: AbortSignal): Promise<CloseUpCheck> {
+  if (!navigator.onLine) return { ok: false, error: "offline" };
+  const body = new FormData();
+  body.set("shopId", shopId);
+  body.set("pieceId", pieceId);
+  body.set("part", part);
+  body.set("image", image, "closeup.jpg");
+  const timeout = AbortSignal.timeout(75_000);
+  try {
+    const res = await fetch("/api/ai/closeup", { method: "POST", body, signal: signal ? AbortSignal.any([signal, timeout]) : timeout, credentials: "same-origin" });
+    const data = (await res.json().catch(() => null)) as CloseUpCheck | null;
+    return data && typeof data.ok === "boolean" ? data : { ok: false, error: "error" };
+  } catch {
+    return { ok: false, error: "error" };
+  }
+}

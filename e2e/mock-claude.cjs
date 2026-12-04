@@ -5,7 +5,7 @@ const SC = require("path").join(process.env.E2E_TMP || require("path").join(__di
 const LOG = SC.replace("scenario.txt", "mock-requests.jsonl");
 const reply = {
   photo: "ok", name: "22K Twisted rope bangle", category: "Bangle", karat_text: "916", karat: 22,
-  scale_text: "24.350 g", weight_g: 24.35,
+  scale_text: "24.350 g", weight_g: 24.35, clasp: "none", piece_box: { x0: 0.3, y0: 0.25, x1: 0.7, y1: 0.75 },
   descriptions: {
     en: "A polished twisted rope bangle with a bright, even finish. Lovely for weddings and festive wear.",
     ar: "سوار مجدول بلمسة نهائية لامعة وتصميم أنيق. مثالي للأعراس والمناسبات.",
@@ -31,6 +31,13 @@ http.createServer((req, res) => {
     const send = (status, obj, headers = {}) => { res.writeHead(status, { "content-type": "application/json", ...headers }); res.end(JSON.stringify(obj)); };
     const delay = sc === "slow" ? 3000 : 600;
     const isMessage = typeof parsed.system === "string" && parsed.system.includes("WhatsApp message");
+    const isCloseUp = typeof parsed.system === "string" && parsed.system.includes("You check a close-up photo");
+    if (isCloseUp) {
+      const facts = JSON.stringify(parsed.messages?.[0]?.content?.filter?.((b) => b.type === "text") ?? []);
+      fs.appendFileSync(LOG, JSON.stringify({ kind: "closeup", facts }) + "\n");
+      const r = sc === "closeup_unclear" ? { shows_part: false, sharp: true } : { shows_part: true, sharp: true };
+      return setTimeout(() => send(200, msg(JSON.stringify(r))), 300);
+    }
     if (isMessage) {
       const facts = parsed.messages?.[0]?.content || "";
       fs.appendFileSync(LOG, JSON.stringify({ kind: "message", facts }) + "\n");
@@ -45,6 +52,7 @@ http.createServer((req, res) => {
     setTimeout(() => {
       switch (sc) {
         case "ok": return send(200, msg(JSON.stringify(reply)));
+        case "clasp_hidden": return send(200, msg(JSON.stringify({ ...reply, name: "22K Rope necklace", category: "Necklace", clasp: "hidden" })));
         case "no_scale": return send(200, msg(JSON.stringify({ ...reply, karat: null, karat_text: "", weight_g: null, scale_text: "" })));
         case "bad_weight": return send(200, msg(JSON.stringify({ ...reply, weight_g: 30, scale_text: "24.350 g", descriptions: { ...reply.descriptions, en: "A 24 gram bangle." } })));
         case "blurry": return send(200, msg(JSON.stringify({ ...reply, photo: "too_blurry" })));

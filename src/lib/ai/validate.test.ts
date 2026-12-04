@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { checkAiReply, checkDescription, checkKarat, checkWeight, cleanName, parseAiText } from "./validate";
+import { checkAiReply, checkBox, checkDescription, checkKarat, checkWeight, cleanName, parseAiText } from "./validate";
+import { needsClaspPhoto } from "./shared";
 
 const good = {
   photo: "ok",
@@ -127,5 +128,33 @@ describe("checkDescription", () => {
     expect(checkDescription("en", "Nice.")).toBeNull();
     expect(checkDescription("en", "A ".repeat(250))).toBeNull();
     expect(checkDescription("en", "One. Two here. Three here. Four here.")).toBeNull();
+  });
+});
+
+describe("clasp and piece box", () => {
+  it("passes on what the AI saw of the clasp, and the piece's box", () => {
+    const r = checkAiReply({ ...good, clasp: "hidden", piece_box: { x0: 0.2, y0: 0.1, x1: 0.7, y1: 0.8 } });
+    expect(r.ok && r.suggestions.clasp).toBe("hidden");
+    expect(r.ok && r.suggestions.box).toEqual({ x0: 0.2, y0: 0.1, x1: 0.7, y1: 0.8 });
+  });
+
+  it("treats a missing clasp answer as none, and rejects unknown values", () => {
+    const r = checkAiReply(good);
+    expect(r.ok && r.suggestions.clasp).toBe("none");
+    expect(checkAiReply({ ...good, clasp: "broken" })).toEqual({ ok: false, error: "invalid_output" });
+  });
+
+  it("drops boxes that are outside the photo or too small to be the piece", () => {
+    expect(checkBox({ x0: -0.1, y0: 0, x1: 0.5, y1: 0.5 })).toBeNull();
+    expect(checkBox({ x0: 0.5, y0: 0.5, x1: 0.52, y1: 0.9 })).toBeNull();
+    expect(checkBox(null)).toBeNull();
+  });
+
+  it("asks for a clasp close-up only on pieces that have one, when it's hidden and none was added", () => {
+    expect(needsClaspPhoto("Necklace", "hidden", false)).toBe(true);
+    expect(needsClaspPhoto("Necklace", "hidden", true)).toBe(false);
+    expect(needsClaspPhoto("Necklace", "visible", false)).toBe(false);
+    expect(needsClaspPhoto("Ring", "hidden", false)).toBe(false);
+    expect(needsClaspPhoto(null, "hidden", false)).toBe(false);
   });
 });

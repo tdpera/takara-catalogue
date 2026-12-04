@@ -3,7 +3,7 @@
  * The upload queue lives in IndexedDB on the phone, so captured pieces survive bad Wi-Fi,
  * closing the app and restarting the phone. Photos and videos are stored as Blobs.
  */
-export type MediaKind = "photo" | "spin" | "video";
+export type MediaKind = "photo" | "spin" | "video" | "hd";
 
 export type OutboxMedia = {
   id: string;
@@ -21,6 +21,11 @@ export type OutboxMedia = {
   path?: string;
   thumbPath?: string;
   forceNow?: boolean;
+  /** Photos: main, or which close-up (clasp, back, hallmark, stones, detail), and its place. */
+  part?: string;
+  sortOrder?: number;
+  /** HD 360°: one stored file per frame (mainKey is unused). */
+  frameKeys?: string[];
 };
 
 export type PieceFields = {
@@ -36,7 +41,10 @@ export type PieceFields = {
 };
 
 export type OutboxPiece = {
+  /** The outbox entry; also the piece's id, unless `pieceId` is set. */
   id: string;
+  /** Media added to a piece that's already saved (close-ups, a remade 360°) go in their own entry. */
+  pieceId?: string;
   userId: string;
   shopId: string;
   fields: PieceFields;

@@ -10,6 +10,8 @@ export type Stats = {
   shares: number; shares_opened: number;
   sold: number; sold_value: number; sold_by: Partial<Record<Source, { count: number; value: number }>>;
   pieces_added: number; spins_added: number; ai_fills: number; ai_messages: number; ai_tokens: TokenUse; rate_days: number;
+  /** White backgrounds made, and what white backgrounds and 3D models cost (billed per image or job). */
+  whites?: number; service_cost_usd?: number;
 };
 export type ShopReport = {
   month: string; current: Stats; previous: Stats;

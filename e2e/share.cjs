@@ -145,7 +145,7 @@ async function capture(p, { karat, category, weight, video, name }) {
   c.on('pageerror', e => errors.push('client: ' + e.message));
   await c.goto(link); await c.waitForLoadState('networkidle');
   check("opens in the client's language (Arabic, right-to-left)", (await c.locator('[dir=rtl][lang=ar]').count()) > 0 && await visible(c.getByRole('heading', { name: 'صينية مختارة لك' })));
-  check('shop name and both pieces, in order', await visible(c.getByText('Al Fahidi Jewellers').first()) && (await c.locator('main ul > li h2').allInnerTexts()).join('|') === 'Rope bangle|Jhumka earrings');
+  check('shop name and both pieces, in order', await visible(c.getByText('Al Fahidi Jewellers').first()) && (await c.locator('main ul > li h2:not(dialog h2)').allInnerTexts()).join('|') === 'Rope bangle|Jhumka earrings', (await c.locator('main ul > li h2:not(dialog h2)').allInnerTexts()).join('|'));
   const pubPrice = (await c.locator('main ul > li').first().locator('[data-price]').innerText()).trim();
   check('live price matches the catalogue', pubPrice === bangleCatalogue, pubPrice);
   check('spin viewer for the piece with a spin', await visible(c.getByRole('slider').first()));
@@ -165,7 +165,7 @@ async function capture(p, { karat, category, weight, video, name }) {
   check("the shop's name runs across every photo; no making charges in the page", (await c.locator('main li [aria-hidden] > span').count()) >= 3 && !/making|extras_aed/.test(trayHtml));
 
   // ---------- the client answers: ticks pieces, shows the code in the shop
-  await c.getByRole('button', { name: "I'd like to see Rope bangle" }).click();
+  await c.getByRole('button', { name: /I'd like to see this\s*:\s*Rope bangle/ }).click();
   check('choosing shows the bar', await visible(c.getByText('Chosen: 1')));
   let replyWa = null;
   await c.route(/wa\.me/, (r) => { replyWa = r.request().url(); r.abort(); });
@@ -174,7 +174,7 @@ async function capture(p, { karat, category, weight, video, name }) {
   const replyText = replyWa ? new URL(replyWa).searchParams.get('text') : '';
   check("'Send my choice' writes the reply to the salesperson (no website: their own number)", replyWa?.startsWith('https://wa.me/971500000001') && /Rope bangle \(ALF-\d{4}\)/.test(replyText) && /My tray code: [A-Z2-9]{6}/.test(replyText), replyText.replace(/\n/g, ' / '));
   await c.goto(link + '?lang=en'); await c.waitForLoadState('networkidle');
-  await c.getByRole('button', { name: "I'd like to see Rope bangle" }).click();
+  await c.getByRole('button', { name: /I'd like to see this\s*:\s*Rope bangle/ }).click();
   await c.getByRole('button', { name: 'Show in the shop' }).click();
   await c.locator('[data-tray-code]').waitFor();
   const choiceCode = (await c.locator('[data-tray-code]').innerText()).trim();

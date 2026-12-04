@@ -4,13 +4,15 @@
  *   1. create the piece row (small: the details are safe on the server within seconds)
  *   2. upload photo + thumbnail, then register them
  *   3. upload spin sprites, then register them
- *   4. upload the original video when the connection allows (see videoMayUpload)
+ *   4. upload the original video and the HD 360° frames when the connection allows (see videoMayUpload)
+ * Photos and HD 360°s then join the white-background queue on the server (lib/white/worker).
  * Each step is recorded in IndexedDB, so a dropped connection resumes where it stopped.
  * Retries back off from 2 s to 5 min, and restart immediately when the phone comes back online.
  */
-import { allPieces, deleteBlob, deletePiece, getBlob, putBlob, putPiece, type OutboxPiece } from "./db";
+import { allPieces, deleteBlob, deletePiece, getBlob, putBlob, putPiece, type OutboxMedia, type OutboxPiece } from "./db";
 import { backoffMs, videoMayUpload, type Connection } from "./policy";
 import { createPiece, registerMedia, signUploads } from "@/app/add/actions";
+import { kickWhite } from "@/lib/white/worker";
 
 class Retry extends Error {}
 class Block extends Error {
@@ -37,6 +39,11 @@ function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
       (e) => (clearTimeout(t), reject(e instanceof Block ? e : new Retry(String(e?.message ?? e)))),
     );
   });
+}
+
+/** Videos and HD 360° frames are large: they wait for Wi-Fi on mobile data (see videoMayUpload). */
+function isLarge(m: { kind: string }) {
+  return m.kind === "video" || m.kind === "hd";
 }
 
 function connection(): Connection {
@@ -172,34 +179,50 @@ async function processOne(p: OutboxPiece) {
     }
     for (const m of p.media) {
       if (m.status === "registered") continue;
-      if (m.kind === "video" && !videoMayUpload(connection(), p.createdAt, Date.now(), !!m.forceNow)) continue;
+      if (isLarge(m) && !videoMayUpload(connection(), p.createdAt, Date.now(), !!m.forceNow)) continue;
       if (m.status === "pending") {
-        const { uploads } = unwrap(await withTimeout(signUploads({ pieceId: p.id, items: [{ mediaId: m.id, kind: m.kind, ext: m.ext }] }), 30_000));
+        const { uploads } = unwrap(
+          await withTimeout(signUploads({ pieceId: p.pieceId ?? p.id, items: [{ mediaId: m.id, kind: m.kind, ext: m.ext, frames: m.frameKeys?.length }] }), 60_000),
+        );
         const u = uploads[0];
-        await putFile(u.main.url, m.mainKey, m.contentType);
-        if (u.thumb && m.thumbKey) await putFile(u.thumb.url, m.thumbKey, "image/jpeg");
+        if (m.kind === "hd") {
+          const keys = m.frameKeys ?? [];
+          if (!u.frames || u.frames.length !== keys.length) throw new Retry("frame count");
+          // 4 frames at a time keeps a weak connection from timing out every request.
+          for (let i = 0; i < keys.length; i += 4) {
+            await Promise.all(keys.slice(i, i + 4).map((k, j) => putFile(u.frames![i + j].url, k, "image/jpeg")));
+          }
+        } else {
+          await putFile(u.main.url, m.mainKey, m.contentType);
+          if (u.thumb && m.thumbKey) await putFile(u.thumb.url, m.thumbKey, "image/jpeg");
+        }
         m.status = "uploaded";
         await putPiece(p);
         emit();
       }
-      unwrap(
+      const reg = unwrap(
         await withTimeout(
-          registerMedia({ pieceId: p.id, media: { mediaId: m.id, kind: m.kind, ext: m.ext, bytes: m.bytes, frames: m.frames, cols: m.cols, cell: m.cell } }),
+          registerMedia({
+            pieceId: p.pieceId ?? p.id,
+            media: { mediaId: m.id, kind: m.kind, ext: m.ext, bytes: m.bytes, frames: m.frames, cols: m.cols, cell: m.cell, part: m.part as never, sortOrder: m.sortOrder },
+          }),
           30_000,
         ),
       );
       m.status = "registered";
       await deleteBlob(m.mainKey);
       if (m.thumbKey) await deleteBlob(m.thumbKey);
+      for (const k of m.frameKeys ?? []) await deleteBlob(k);
       await putPiece(p);
       emit();
+      if (reg.white) kickWhite(p.shopId);
     }
     if (p.media.every((m) => m.status === "registered")) {
       await deletePiece(p.id);
-      finished.unshift({ id: p.id, sku: p.sku ?? "", name: p.fields.name });
+      finished.unshift({ id: p.pieceId ?? p.id, sku: p.sku ?? "", name: p.fields.name });
       finished.length = Math.min(finished.length, 20);
     } else {
-      // Only a video waiting for Wi-Fi is left.
+      // Only a video or HD 360° waiting for Wi-Fi is left.
       p.attempts = 0;
       p.lastError = undefined;
       await putPiece(p);
@@ -221,6 +244,18 @@ async function processOne(p: OutboxPiece) {
 
 // ------------------------------------------------------------------ actions from the UI
 
+/** An HD 360°'s outbox entry: one stored blob per frame, added to `blobs`. */
+export function hdMedia(hd: { frames: Blob[]; cell: number }, blobs: Record<string, Blob>): OutboxMedia {
+  const id = crypto.randomUUID();
+  const frameKeys = hd.frames.map((f, i) => {
+    const k = `${id}/f${i}`;
+    blobs[k] = f;
+    return k;
+  });
+  const bytes = hd.frames.reduce((n, f) => n + f.size, 0);
+  return { id, kind: "hd", status: "pending", mainKey: `${id}/main`, contentType: "image/jpeg", ext: "jpg", bytes, frames: hd.frames.length, cell: hd.cell, frameKeys };
+}
+
 export async function enqueue(piece: OutboxPiece, blobs: Record<string, Blob>) {
   for (const [k, b] of Object.entries(blobs)) await putBlob(k, b);
   await putPiece(piece);
@@ -241,7 +276,7 @@ export async function retryNow(id: string) {
 export async function uploadVideoNow(id: string) {
   const p = (await allPieces()).find((x) => x.id === id);
   if (!p) return;
-  for (const m of p.media) if (m.kind === "video") m.forceNow = true;
+  for (const m of p.media) if (isLarge(m)) m.forceNow = true;
   p.nextAttemptAt = 0;
   await putPiece(p);
   emit();
@@ -255,6 +290,7 @@ export async function discard(id: string) {
   for (const m of p.media) {
     await deleteBlob(m.mainKey);
     if (m.thumbKey) await deleteBlob(m.thumbKey);
+    for (const k of m.frameKeys ?? []) await deleteBlob(k);
   }
   await deletePiece(id);
   emit();
@@ -267,7 +303,7 @@ export function itemState(p: OutboxPiece, online: boolean, now = Date.now()): Qu
   if (p.blocked === "rejected") return "rejected";
   if (!online) return "offline";
   const left = p.media.filter((m) => m.status !== "registered");
-  if (p.pieceSaved && left.length > 0 && left.every((m) => m.kind === "video") && !videoMayUpload(connection(), p.createdAt, now, left.some((m) => m.forceNow))) {
+  if (p.pieceSaved && left.length > 0 && left.every(isLarge) && !videoMayUpload(connection(), p.createdAt, now, left.some((m) => m.forceNow))) {
     return "waiting_wifi";
   }
   if (p.attempts > 0 && p.nextAttemptAt > now) return "retrying";

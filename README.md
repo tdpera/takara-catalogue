@@ -144,6 +144,11 @@ To try AI fill locally, add `ANTHROPIC_API_KEY` to `.env.local` and restart `pnp
 | `ANTHROPIC_API_KEY` | **Server only.** AI fill and "Write with AI". Without it, those buttons say AI isn't set up. | No |
 | `ANTHROPIC_MODEL` | Claude model. Default `claude-opus-5-5`. | No |
 | `ANTHROPIC_EFFORT` | `low` (default), `medium`, `high`… Higher is slower and costs more. | No |
+| `REPLICATE_API_TOKEN` | **Server only.** White backgrounds with BiRefNet, and the 3D pilot with vid2scene. | For white backgrounds (BiRefNet) and the 3D pilot |
+| `PHOTOROOM_API_KEY` | **Server only.** White backgrounds with Photoroom (or just to compare). | No |
+| `KIRI_API_KEY` | **Server only.** The 3D pilot with KIRI Engine instead of vid2scene. | No |
+| `BIREFNET_VERSION`, `VID2SCENE_VERSION` | Pin a Replicate model version. Default: BiRefNet's tested version; vid2scene's latest. | No |
+| `REPLICATE_BASE_URL`, `PHOTOROOM_BASE_URL`, `KIRI_API_BASE` | Other API addresses (the browser tests point them at a local stand-in). | No |
 
 The SMS/WhatsApp provider for sign-in codes (Twilio) is configured in Supabase, not here.
 
@@ -257,6 +262,34 @@ caches, bump its `VERSION`.
    trays and a report, ready in about 20 seconds. Its pictures are drawings marked "DEMO".
    The demo shop never needs approval.
 
+### White backgrounds, close-ups and the 3D model pilot
+
+1. **Database:** paste `supabase/updates/update-detail-photos.sql` into the SQL Editor and run it
+   (the app names it too).
+2. **Accounts** (never paste keys into a chat, an email or the code):
+   - [Replicate](https://replicate.com): for BiRefNet white backgrounds and the vid2scene 3D pilot.
+     Account → API tokens → create one.
+   - [Photoroom](https://www.photoroom.com/api): only to compare (its free trial covers about 10
+     photos). Dashboard → API key.
+   - KIRI Engine: only if you want to try it for 3D.
+3. **Keys:** Vercel → Project → Settings → Environment Variables: add `REPLICATE_API_TOKEN` (and
+   `PHOTOROOM_API_KEY`, `KIRI_API_KEY` if you have them) for Production, then **Redeploy**.
+4. **Choose the white-background service:** `/admin` → **White backgrounds and 3D**
+   (`/admin/white-test`). Upload 5–10 hard photos (fine chains, filigree, a clasp), compare at full
+   zoom and on dark, then tap **Use this one**. Until you choose, nothing goes on white. Nothing
+   you upload there is stored.
+5. **Older photos:** the owner taps **Put older photos on white** on the Shop tab (photos go on
+   white while the app is open).
+6. **3D pilot:** on a shop's page in `/admin`, **Start the pilot for this shop**. Its owners and
+   managers then get **Make 3D model** on pieces with a 360° video. For a good model: soft, even
+   light (a light tent; no spotlights), a matte grey or white turntable, two turns at two camera
+   heights (low, about 15°, and high, about 45°), the clasp laid open facing the camera on one
+   turn. The guide is in the app too. Results appear in a few minutes; switch **Show to
+   customers** on only for models that look right.
+
+Costs show on `/admin` with the AI cost: BiRefNet about $0.0005 a photo ($0.04 for a 72-frame HD
+360°), Photoroom about $0.02 a photo ($1.44 a 360°), a 3D model usually under $1.
+
 ### How Takara works (step by step)
 
 **You (Takara), once**
@@ -277,7 +310,10 @@ caches, bump its `VERSION`.
 
 **The shop, every day**
 1. **Rates:** set today's gold rates (22K, 21K and 18K can be filled from 24K).
-2. **Add:** photograph each piece on the scale; AI fills in the details; check and save.
+2. **Add:** photograph each piece on the scale; AI fills in the details; check and save. If the
+   AI says the clasp isn't visible, add a close-up of the clasp (and the back, hallmark, stones
+   if useful). Record the turntable video for the 360°. Photos go on white by themselves; the
+   original with the scale is always kept.
 3. **Team:** invite staff by phone number (salespeople, managers).
 4. The whole catalogue stays private to the shop's staff.
 
@@ -307,14 +343,16 @@ caches, bump its `VERSION`.
 ```
 src/app/            pages and server actions (/, /add, /p/[id], /share, /shares, /clients,
                     /trays, /rates, /shop, /website, /report, /team, /login, /admin,
-                    /s/[token] public share page, /site/[slug] shop websites, /api/ai/fill)
-src/components/     shared UI (spin viewer, price breakdown, header, filters, …)
+                    /s/[token] public share page, /site/[slug] shop websites, /api/ai/fill,
+                    /api/media/white white backgrounds, /api/model3d 3D pilot jobs)
+src/components/     shared UI (spin viewer, photo gallery, 3D viewer, price breakdown, …)
 src/lib/            pricing, rates, formatting, AI (server-only Claude client + checks),
-                    upload queue (IndexedDB), share messages and image, Supabase clients
+                    upload queue (IndexedDB), share messages and image, Supabase clients,
+                    white/ (matte services + compositing), model3d/ (3D services, .ply → .splat)
 src/i18n/           strings in en, ar, hi, ml (Arabic, Hindi and Malayalam need native review)
 supabase/           config and SQL migrations (schema, RLS, functions, storage)
 scripts/            seed script and its demo illustrations
 tests/db/           database and security tests
-e2e/                browser tests, fixtures and the Claude stand-in
+e2e/                browser tests, fixtures and stand-ins for Claude and the image/3D services
 public/sw.js        service worker (offline pages, image cache)
 ```

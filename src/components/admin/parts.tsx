@@ -2,6 +2,7 @@ import type { Translate } from "@/i18n";
 import type { Issue, ShopStatus } from "@/lib/shop-issues";
 import { formatPhone } from "@/lib/phone";
 import { setShopStatus } from "@/app/admin/actions";
+import { AdminForm } from "@/components/admin/AdminForm";
 import { btn, btnPrimary } from "@/components/ui";
 
 /** "Waiting", "Suspended" or "Demo" next to a shop's name; nothing for an ordinary open shop. */
@@ -47,11 +48,11 @@ export function OwnerPhone({ phone }: { phone: string | null }) {
 /** Approve / Decline for a waiting shop; Suspend / Reactivate for the others. */
 export function StatusButtons({ id, name, status, t }: { id: string; name: string; status: ShopStatus; t: Translate }) {
   const button = (to: "active" | "suspended", text: string, aria: string, primary: boolean) => (
-    <form action={setShopStatus}>
+    <AdminForm action={setShopStatus}>
       <input type="hidden" name="shop" value={id} />
       <input type="hidden" name="status" value={to} />
       <button className={primary ? btnPrimary : btn} aria-label={aria}>{text}</button>
-    </form>
+    </AdminForm>
   );
   if (status === "pending") {
     return (

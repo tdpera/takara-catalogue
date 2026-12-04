@@ -261,7 +261,7 @@ const html = async (p, url) => { await go(p, url); return p.content(); };
   check('its example website still works', await visible(c.getByRole('heading', { name: 'Al Noor Jewellers (demo)' })));
   const demoToken = sql("select public_token from shares s join shops sh on sh.id = s.shop_id where sh.name = 'Al Noor Jewellers (demo)' limit 1");
   await go(c, app + '/s/' + demoToken + '?lang=en');
-  check('and so does its Digital tray link', await visible(c.getByText('Al Noor Jewellers (demo)').first()) && (await c.locator('main ul > li h2').count()) === 4);
+  check('and so does its Digital tray link', await visible(c.getByText('Al Noor Jewellers (demo)').first()) && (await c.locator('main ul > li h2:not(dialog h2)').count()) === 4);
 
   check('no page errors', errors.length === 0, errors.join(' | '));
   await browser.close();

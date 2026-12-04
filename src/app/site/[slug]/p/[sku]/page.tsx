@@ -63,7 +63,13 @@ export default async function SitePiecePage({ params }: P) {
       </a>
       <div className="mt-1 grid gap-6 md:grid-cols-[1.1fr_1fr] md:items-start md:gap-10">
         <div className="md:sticky md:top-24">
-          <PieceMedia name={piece.name} photo={piece.photoFull ? { full: piece.photoFull, thumb: piece.photo } : null} spin={piece.spin ? { src: piece.spin.src, frames: piece.spin.frames, cols: piece.spin.cols } : null} />
+          <PieceMedia
+            name={piece.name}
+            photos={piece.photos}
+            spin={piece.spin ? { src: piece.spin.src, frames: piece.spin.frames, cols: piece.spin.cols } : null}
+            hd={piece.hd}
+            model={piece.model}
+          />
         </div>
         <div className="space-y-5">
           <div>

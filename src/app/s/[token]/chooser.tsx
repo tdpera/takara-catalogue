@@ -49,11 +49,12 @@ export function ChooseToggle({ id, name }: { id: string; name: string }) {
       type="button"
       aria-pressed={on}
       onClick={() => toggle(id)}
-      aria-label={t("pub.chooseNamed", { name })}
       className={`caps mt-3 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-[2px] border px-4 text-[12px] font-semibold transition-colors duration-200 ${on ? "border-ink bg-ink text-paper" : "border-ink/25 hover:border-ink"}`}
     >
       {on ? <IconCheck size={16} className="stroke-[2.4]" /> : <IconTray size={16} />}
       {on ? t("pub.chosen") : t("pub.choose")}
+      {/* The piece's name for screen readers, after the visible words (so voice control can use them). */}
+      <span className="sr-only">: {name}</span>
     </button>
   );
 }

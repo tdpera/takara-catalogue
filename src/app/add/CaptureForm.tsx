@@ -6,14 +6,15 @@ import { KARATS, priceOf, type Karat, type PriceError, type RateMap } from "@/li
 import { formatAED } from "@/lib/format";
 import { compressPhoto, type CompressedPhoto } from "@/lib/capture/images";
 import { extractSpin, SpinExtractError, videoContentType, videoExt, type Sprite } from "@/lib/capture/spin";
-import { enqueue } from "@/lib/outbox/queue";
+import { enqueue, hdMedia } from "@/lib/outbox/queue";
 import type { OutboxMedia, OutboxPiece } from "@/lib/outbox/db";
 import { nameFor } from "@/lib/outbox/policy";
 import { SpinPreview } from "@/components/SpinPreview";
 import { AiBadge, Chips } from "@/components/form-bits";
 import { btn, btnPrimary, errorText, hint, input, label } from "@/components/ui";
 import { LOCALE_NAMES } from "@/i18n";
-import { CATEGORIES, DESC_LANGS, type Category, type DescLang, type Descriptions, type AiSuggestions } from "@/lib/ai/shared";
+import { CATEGORIES, DESC_LANGS, needsClaspPhoto, type Category, type Clasp, type DescLang, type Descriptions, type AiSuggestions } from "@/lib/ai/shared";
+import { CloseUps, type CloseUp } from "@/components/CloseUps";
 import { requestAiFill, type AiFillError } from "@/lib/ai/client";
 import { IconCamera, IconSparkles, IconVideo } from "@/components/icons";
 
@@ -99,6 +100,9 @@ export function CaptureForm(props: { shopId: string; userId: string; rates: Rate
   const [aiOn, setAiOn] = useState(true);
   const [ai, setAi] = useState<AiState>({ state: "idle" });
   const [aiFields, setAiFields] = useState<Set<AiField>>(new Set());
+  const [closeUps, setCloseUps] = useState<CloseUp[]>([]);
+  // What AI fill saw of the clasp in the main photo.
+  const [clasp, setClasp] = useState<Clasp | null>(null);
   const touched = useRef(new Set<AiField>());
   // The phone's id for the piece being captured; a new photo gets a new id. AI replies for an
   // older id are ignored here (the server still attaches late descriptions to a saved piece).
@@ -138,6 +142,7 @@ export function CaptureForm(props: { shopId: string; userId: string; rates: Rate
       if (photo) URL.revokeObjectURL(photo.url);
       setPhoto({ ...c, url: URL.createObjectURL(c.full) });
       pieceId.current = crypto.randomUUID();
+      setClasp(null);
       requestAnimationFrame(() => weightRef.current?.focus());
       if (aiOn) void runAi(c.full);
       else setAi({ state: "idle" });
@@ -207,6 +212,7 @@ export function CaptureForm(props: { shopId: string; userId: string; rates: Rate
     fill("name", !!s.name, () => setName(s.name!));
     fill("descriptions", Object.keys(s.descriptions).length > 0, () => setDescs(s.descriptions));
     setAiFields(new Set(filled));
+    setClasp(s.clasp);
     // What's left for the salesperson. Karat and weight matter most: they set the price.
     const missing = (["karat", "weight", "name", "descriptions"] as AiField[]).filter((f) => !filled.includes(f) && !mine.has(f));
     setAi({ state: "done", filled, missing });
@@ -241,6 +247,11 @@ export function CaptureForm(props: { shopId: string; userId: string; rates: Rate
     blobs[`${photoId}/main`] = photo.full;
     blobs[`${photoId}/thumb`] = photo.thumb;
     media.push({ id: photoId, kind: "photo", status: "pending", mainKey: `${photoId}/main`, thumbKey: `${photoId}/thumb`, contentType: "image/jpeg", ext: "jpg", bytes: photo.full.size });
+    closeUps.forEach((c, i) => {
+      blobs[`${c.id}/main`] = c.full;
+      blobs[`${c.id}/thumb`] = c.thumb;
+      media.push({ id: c.id, kind: "photo", part: c.part, sortOrder: i + 1, status: "pending", mainKey: `${c.id}/main`, thumbKey: `${c.id}/thumb`, contentType: "image/jpeg", ext: "jpg", bytes: c.full.size });
+    });
     if (spin) {
       const spinId = crypto.randomUUID();
       blobs[`${spinId}/main`] = spin.sprite;
@@ -249,6 +260,7 @@ export function CaptureForm(props: { shopId: string; userId: string; rates: Rate
       const videoId = crypto.randomUUID();
       blobs[`${videoId}/main`] = spin.video;
       media.push({ id: videoId, kind: "video", status: "pending", mainKey: `${videoId}/main`, contentType: videoContentType(spin.ext), ext: spin.ext, bytes: spin.video.size });
+      if (spin.hd) media.push(hdMedia(spin.hd, blobs));
     }
     const item: OutboxPiece = {
       id,
@@ -275,6 +287,9 @@ export function CaptureForm(props: { shopId: string; userId: string; rates: Rate
     if (spin) URL.revokeObjectURL(spin.url);
     setPhoto(null);
     setSpin(null);
+    closeUps.forEach((c) => URL.revokeObjectURL(c.url));
+    setCloseUps([]);
+    setClasp(null);
     setWeight("");
     setStone("");
     setFlat("");
@@ -406,6 +421,19 @@ export function CaptureForm(props: { shopId: string; userId: string; rates: Rate
           </button>
         )}
       </div>
+
+      {photo && (
+        <div className="rounded-3xl bg-surface p-4 shadow-card ring-1 ring-line/70">
+          <CloseUps
+            shopId={props.shopId}
+            pieceId={pieceId.current}
+            items={closeUps}
+            onChange={setCloseUps}
+            check={aiOn}
+            claspPrompt={needsClaspPhoto(category, clasp, closeUps.some((c) => c.part === "clasp"))}
+          />
+        </div>
+      )}
 
       <Chips name="karat" legend={t("add.karat")} options={KARATS} value={karat} onChange={(k) => (own("karat"), setKarat(k))} render={(k) => `${k}K`} invalid={tried && !karat} ai={aiFields.has("karat")} />
       <Chips name="category" legend={t("add.category")} options={CATEGORIES} value={category} onChange={(c) => (own("category"), setCategory(c))} render={(c) => t(`categories.${c}`)} invalid={tried && !category} ai={aiFields.has("category")} />

@@ -683,3 +683,84 @@ joins (e.g. once the setup fee is paid) and watches how every shop is doing.
 - **Updates.** Each file in `supabase/updates/` brings a database from where it is to the latest
   version; the app names the right one (`update-shop-approval.sql` for a database that already
   had Digital trays).
+
+## 28. Close-ups with an AI clasp check, white backgrounds, a sharper 360° and a 3D model pilot
+Asked for: photos on white and a 3D view, "extremely detailed", because the clasp is sometimes
+hidden. Chosen with the shop owner: real close-up photos (never an AI-drawn clasp), white
+backgrounds tried on the shop's own photos before choosing a service, and a true 3D model as a
+pilot on a few pieces.
+- **The piece's pixels are never changed.** The white-background service only returns a *matte*
+  (how much of each pixel is the piece). Takara puts the original pixels on white itself:
+  `out = (a·original + (255 − a)·white) / 255` (`src/lib/white/composite.ts`). Where the matte is
+  solid, the output pixel *is* the original; a unit test checks this pixel by pixel. Stored as
+  JPEG q92 with full colour resolution (4:4:4). The main photo is cropped to the piece first (the
+  AI fill's `piece_box`, plus 15%), so the scale and the bench don't end up in the white version.
+  The original, with the scale, is always kept: staff can flip to it, and **Use original for
+  customers** if a cut-out isn't perfect (e.g. a link of chain trimmed).
+- **Two services, one switch.** BiRefNet (open model, MIT licence) on Replicate, about $0.0005 a
+  photo, or Photoroom's segmentation API, about $0.02 a photo. Takara's admin compares them on
+  real photos at `/admin/white-test` (both side by side, zoom loupe, "on dark" to spot halos and
+  leftover scale) and taps **Use this one**; the choice is stored in `takara_settings`, so changing
+  it needs no redeploy. **Nothing is stored for the comparison** (the plan said a private folder;
+  showing results without keeping them is simpler and leaves nothing to clean up). The comparison
+  runs on the whole photo, without the piece crop. Keys live only in the server's environment.
+- **The queue.** New photos and HD frames are marked `pending`; while the app is open the phone
+  calls `POST /api/media/white`, which claims one job (`claim_clean`, skip-locked; a job left
+  `working` for 3 minutes is taken again), downloads with the user's own Supabase client (shop
+  isolation holds), mattes, composites and stores `…-w<tag>.jpg` beside the original. HD frames go
+  8 per call, 4 at a time, to stay under the time limit. Owners can queue older photos (**Put older
+  photos on white**). Costs are logged per call in `ai_requests` (`kind = 'white'`, `cost_usd`) and
+  added to the AI cost on `/admin`. Limit: 4000 calls a day per shop.
+- **Close-ups.** Up to 6 per piece: clasp, back, hallmark, stones, other (`piece_media.part`).
+  Added on the capture screen after the main photo, or later on the edit page (their own upload
+  queue entry, so they can't overwrite a piece still uploading). They're real photos, go on white
+  like the main one, and show in a swipeable, zoomable gallery on the piece page, the customer's
+  tray and the website.
+- **The clasp check.** The AI fill now also says whether the clasp is `visible`, `hidden` or
+  `none` (rings, bangles) at no extra cost. Hidden on a chain, necklace, bracelet, set or pendant →
+  the form asks for a clasp close-up, with the camera button. Each close-up gets a small vision
+  check ("Clasp clearly visible ✓" / "Clasp not clear: take it closer, in good light"). Hints
+  only: they never stop a save. Pieces in clasp categories without a clasp photo get a small "No
+  clasp photo yet" note on their page.
+- **Sharper 360°.** The same pass that makes the 24-frame sprite also keeps **72 frames up to
+  1080 px** (frame 3i of the HD set is sprite frame i), stored as numbered JPEGs (one 72-frame sheet
+  would be too big for phones). The viewer shows the sprite at once and swaps in HD frames as they
+  load; pinch or double-tap zooms the full frame. Each frame goes on white (BiRefNet: about $0.04 a
+  piece; Photoroom: about $1.44). Older pieces: **Remake 360° in HD** on the edit page rebuilds it
+  in the browser from the stored video, no reshoot; the new set replaces the old one (so it isn't
+  whitened and billed twice). Videos below 360p get no HD set. Customers' tray pages load HD frames
+  only when opened (`/api/public/share-hd`, signed for 24 h, only for pieces on that tray).
+- **3D model pilot.** Switched on per shop by Takara (`shops.model3d_pilot`, logged). Owners and
+  managers of pilot shops get **Make 3D model** on the piece page (10 a day per shop). The stored
+  turntable video goes to **vid2scene** (Replicate; Gaussian splats from an orbit video; billed by
+  GPU time, about $0.0014 a second, typically under $1) or **KIRI Engine** (object-focused splats,
+  credit-based, about $1 a job); the service is chosen on `/admin/white-test`. Jobs take minutes;
+  the page checks every 30 s while open (or **Check now**); there's no webhook to expose. Any
+  admin of the shop can finish a job someone else started. The result `.ply` is converted to the
+  compact **`.splat`** format (32 bytes a splat) and capped at **300k splats** for phone memory
+  (the plan said `.spz` and 500k: `.splat` needs no extra encoder, and 300k loads reliably on
+  mid-range phones; revisit after the pilot). Viewer: Spark on three.js, loaded only when the 3D
+  tab is opened. Customers see the 3D tab only when staff switch it on for that piece. **KIRI's
+  endpoints are written from its documentation but unverified** (its API is marked testing):
+  check them with the first pilot piece.
+- **Honest expectation.** Polished gold is the hardest material for 3D reconstruction: reflections
+  move with the angle, and very fine chains may come out soft. The close-ups and the HD 360° are
+  what guarantee a perfect clasp; the 3D model is measured in the pilot before any wider use.
+- **Admin pages and server actions.** Found while testing: on `/admin` pages, after a button's
+  server action, the page sometimes kept showing the old state until reloaded (a lost wake-up in
+  the React build Next ships; pages in the shop app hide it because their header updates often).
+  Admin buttons now use `AdminForm`, which nudges React until the new page is on screen.
+- **Updates.** `update-detail-photos.sql` brings a database from the shop-approval version to this
+  one (`schema_version` 2026120401).
+- **Measured** (with stand-ins for Claude, Replicate and Photoroom; no real service was called):
+  171 unit, 94 database and about 280 browser checks pass, including a new `media` suite (clasp
+  prompt, close-up checks, 72 HD frames, white versions stored beside the originals, matte calls
+  and costs logged, the 3D job from start to viewer, the customer's tray dialog, the edit page,
+  the comparison page and the pilot switch). Accessibility scan (axe): no violations on the new
+  screens in English/light and Arabic/dark, after fixing the tray's "I'd like to see this" button,
+  whose spoken name didn't contain its visible words. One older check failed once in four runs: a
+  React error #419 on a website piece page that answers "not found" (the not-found path isn't
+  changed here); worth watching.
+- **Not yet checked with the real services**: the keys aren't set. After they are: run
+  `/admin/white-test` on 3 photos, make one HD 360° on white and check its cost on `/admin`, and
+  start one 3D pilot job and open it on a phone.

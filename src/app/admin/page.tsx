@@ -74,6 +74,9 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
       <div>
         <h1 className="font-display text-[2.2rem] leading-tight">{t("admin.title")}</h1>
         <p className="mt-1 text-muted">{t("admin.intro")}</p>
+        <p className="mt-2">
+          <Link href="/admin/white-test" className="caps text-[12px] font-semibold text-gold hover:underline">{t("admin.servicesLink")}</Link>
+        </p>
       </div>
 
       {waiting.length > 0 && (
@@ -127,7 +130,11 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
           <Tile label={t("report.sold")} value={formatNumber(c.sold, 0)} sub={<>{t("admin.viaWebsite", { count: webSales(c) })}</>} />
           <Tile label={t("report.sales")} value={formatAED(c.sold_value)} sub={<Change cur={c.sold_value} prev={p.sold_value} t={t} />} />
           <Tile label={t("report.piecesAdded")} value={formatNumber(c.pieces_added, 0)} sub={<Change cur={c.pieces_added} prev={p.pieces_added} t={t} />} />
-          <Tile label={t("admin.aiCost")} value={formatUsd(aiCostUsd(c.ai_tokens))} sub={t("admin.aiCostHint", { fills: c.ai_fills })} />
+          <Tile
+            label={t("admin.aiCost")}
+            value={formatUsd(aiCostUsd(c.ai_tokens) + Number(c.service_cost_usd ?? 0))}
+            sub={<>{t("admin.aiCostHint", { fills: c.ai_fills })} · {t("admin.whitesN", { count: c.whites ?? 0 })}</>}
+          />
         </div>
       </section>
 
@@ -175,7 +182,7 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
                   <td dir="ltr" className="num py-3 pe-3 text-end">{s.last30.site_visitors}</td>
                   <td dir="ltr" className="num py-3 pe-3 text-end">{s.last30.trays}</td>
                   <td dir="ltr" className="num py-3 pe-3 text-end">{s.last30.sold}<span className="text-muted"> ({webSales(s.last30)})</span></td>
-                  <td dir="ltr" className="num py-3 pe-3 text-end">{formatUsd(aiCostUsd(s.last30.ai_tokens))}</td>
+                  <td dir="ltr" className="num py-3 pe-3 text-end">{formatUsd(aiCostUsd(s.last30.ai_tokens) + Number(s.last30.service_cost_usd ?? 0))}</td>
                   <td className="py-3 pe-4">
                     <ul className="flex flex-wrap gap-1">
                       {shopIssues(s).map((i) => <IssueChip key={i.kind} i={i} t={t} />)}

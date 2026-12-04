@@ -11,10 +11,13 @@ import { isValidSlug } from "@/lib/site-host";
 export const runtime = "nodejs";
 
 const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
-// media/{shop}/{piece}/{photo|spin}-{id}[-thumb|-small].{jpg|png}  or  branding/{shop}/logo-{id}.{webp|png|jpg}
-const MEDIA = new RegExp(`^${UUID}/${UUID}/(photo|spin)-${UUID}(-thumb|-small)?\\.(jpg|png)$`);
+// media/{shop}/{piece}/{photo|spin}-{id}[-w{tag}][-thumb|-small].{jpg|png}, an HD 360° frame
+// hd-{id}/[w{tag}/]NN.jpg, a 3D model model-{id}.splat;  or  branding/{shop}/logo-{id}.{webp|png|jpg}
+const MEDIA = new RegExp(
+  `^${UUID}/${UUID}/(?:(?:photo|spin)-${UUID}(?:-w[a-z0-9]{6})?(?:-thumb|-small)?\\.(?:jpg|png)|hd-${UUID}/(?:w[a-z0-9]{6}/)?\\d{2}\\.jpg|model-${UUID}\\.splat)$`,
+);
 const LOGO = new RegExp(`^${UUID}/logo-${UUID}\\.(webp|png|jpg)$`);
-const TYPES: Record<string, string> = { jpg: "image/jpeg", png: "image/png", webp: "image/webp" };
+const TYPES: Record<string, string> = { jpg: "image/jpeg", png: "image/png", webp: "image/webp", splat: "application/octet-stream" };
 
 const notFound = () => new NextResponse(null, { status: 404, headers: { "cache-control": "public, max-age=60" } });
 

@@ -15,6 +15,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { supabaseServer } from "@/lib/supabase/server";
 import { aiConfigured, fillFromPhoto } from "@/lib/ai/claude";
+import { sniffImage } from "@/lib/image-sniff";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -30,13 +31,6 @@ type ErrorCode =
 function fail(status: number, error: ErrorCode, retryAfterS?: number) {
   const headers = retryAfterS ? { "retry-after": String(retryAfterS) } : undefined;
   return NextResponse.json({ ok: false, error, ...(retryAfterS ? { retryAfterS } : {}) }, { status, headers });
-}
-
-function sniff(b: Uint8Array): "image/jpeg" | "image/png" | "image/webp" | null {
-  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "image/jpeg";
-  if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return "image/png";
-  if (String.fromCharCode(...b.slice(0, 4)) === "RIFF" && String.fromCharCode(...b.slice(8, 12)) === "WEBP") return "image/webp";
-  return null;
 }
 
 export async function POST(req: NextRequest) {
@@ -60,7 +54,7 @@ export async function POST(req: NextRequest) {
   if (!fields.success || !(image instanceof Blob) || image.size === 0) return fail(400, "bad_request");
   if (image.size > MAX_BYTES) return fail(413, "too_large");
   const bytes = new Uint8Array(await image.arrayBuffer());
-  const mediaType = sniff(bytes);
+  const mediaType = sniffImage(bytes);
   if (!mediaType) return fail(400, "bad_request");
 
   if (!aiConfigured()) return fail(503, "not_configured");

@@ -7,15 +7,17 @@ import "server-only";
 import { createClient } from "@supabase/supabase-js";
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from "./supabase/env";
 
-export const REQUIRED_SCHEMA = 2026112601;
+export const REQUIRED_SCHEMA = 2026120401;
 /** Each file brings the database from where it is to the latest version (see scripts/build-setup-sql.mjs). */
 export const UPDATE_FILES = {
   /** Before shop websites (setup.sql from before 24 Nov 2026). */
   all: "supabase/updates/update-websites-and-trays.sql",
   /** Websites, but not Digital trays (no schema_version yet). */
   fromWebsites: "supabase/updates/update-digital-trays.sql",
-  /** Digital trays, but not shop approval. */
-  latest: "supabase/updates/update-shop-approval.sql",
+  /** Digital trays, but not shop approval (schema version 2026112500). */
+  fromTrays: "supabase/updates/update-shop-approval.sql",
+  /** Shop approval, but not close-ups and white backgrounds. */
+  latest: "supabase/updates/update-detail-photos.sql",
 } as const;
 
 export type SchemaState = { ok: true } | { ok: false; file: (typeof UPDATE_FILES)[keyof typeof UPDATE_FILES] };
@@ -31,8 +33,8 @@ export async function schemaState(): Promise<SchemaState> {
       upToDate = true;
       return { ok: true };
     }
-    // An older version number: only the latest update is missing.
-    if (!error) return { ok: false, file: UPDATE_FILES.latest };
+    // An older version number: shop approval (2026112601) needs only the latest update.
+    if (!error) return { ok: false, file: Number(data) >= 2026112601 ? UPDATE_FILES.latest : UPDATE_FILES.fromTrays };
     // Any other problem (network, outage) isn't ours to explain here: let the page try.
     if (error.code !== "PGRST202" && error.code !== "42883") return { ok: true };
     // Was the websites update run? Visitors can't read shop_sites, so "permission denied" means

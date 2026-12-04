@@ -12,13 +12,14 @@ import type { MessageKey } from "@/i18n";
 import { AppHeader } from "@/components/AppHeader";
 import { IconBack } from "@/components/icons";
 import { SellButton } from "../SellButton";
+import { orderedPhotos, shownPhoto, type MediaRecord } from "@/lib/media-view";
 
 export const metadata: Metadata = { title: "Tray" };
 
 type PieceRow = {
   id: string; sku: string; name: string; category: string; karat: Karat; gross_g: number; stone_g: number;
   making_per_g: number; making_flat: number | null; extras_aed: number; status: "in_stock" | "reserved" | "sold"; sold_via: string | null;
-  piece_media: { type: string; thumb_path: string | null; created_at: string }[];
+  piece_media: MediaRecord[];
 };
 
 export default async function TrayPage({ params }: { params: Promise<{ id: string }> }) {
@@ -38,12 +39,15 @@ export default async function TrayPage({ params }: { params: Promise<{ id: strin
     : { data: null };
   const { data: rows } = await supabase
     .from("pieces")
-    .select("id, sku, name, category, karat, gross_g, stone_g, making_per_g, making_flat, extras_aed, status, sold_via, piece_media(type, thumb_path, created_at)")
+    .select("id, sku, name, category, karat, gross_g, stone_g, making_per_g, making_flat, extras_aed, status, sold_via, piece_media(id, type, part, storage_path, thumb_path, sort_order, created_at, clean_path, clean_thumb_path, clean_status, use_clean)")
     .in("id", tray.piece_ids)
     .returns<PieceRow[]>();
   const byId = new Map((rows ?? []).map((r) => [r.id, r]));
   const pieces = tray.piece_ids.flatMap((pid) => (byId.has(pid) ? [byId.get(pid)!] : []));
-  const thumbOf = (p: PieceRow) => p.piece_media.filter((m) => m.type === "photo").sort((a, b) => a.created_at.localeCompare(b.created_at))[0]?.thumb_path;
+  const thumbOf = (p: PieceRow) => {
+    const m = orderedPhotos(p.piece_media)[0];
+    return m ? shownPhoto(m).thumb : null;
+  };
   const [urls, { rates, vatEnabled }] = await Promise.all([sign(pieces.map(thumbOf)), getShopPricing(tray.shop_id)]);
 
   return (

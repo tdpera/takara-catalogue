@@ -9,6 +9,7 @@ import { AppHeader } from "@/components/AppHeader";
 import { btnLink } from "@/components/ui";
 import { IconBack } from "@/components/icons";
 import { EditForm } from "./EditForm";
+import { EditMedia } from "./EditMedia";
 
 export const metadata: Metadata = { title: "Edit piece" };
 
@@ -36,6 +37,7 @@ export default async function EditPiecePage({ params }: { params: Promise<{ id: 
           {t("edit.title", { sku: piece.sku })}
         </h1>
         {canEdit ? (
+          <>
           <EditForm
             shopId={piece.shop_id}
             canDelete={isAdmin}
@@ -56,6 +58,20 @@ export default async function EditPiecePage({ params }: { params: Promise<{ id: 
               descriptions: piece.descriptions ?? {},
             }}
           />
+          <div className="mt-6">
+            <EditMedia
+              pieceId={piece.id}
+              shopId={piece.shop_id}
+              userId={user.id}
+              sku={piece.sku}
+              fields={{ name: piece.name, category: piece.category, karat: piece.karat, gross_g: String(piece.gross_g), stone_g: "", making_per_g: "", making_flat: "", extras_aed: "" }}
+              closeUps={piece.photos.filter((p) => p.part !== "main").map((p) => ({ id: p.id, part: p.part, thumb: p.original?.thumb ?? p.thumb }))}
+              photoCount={piece.photos.length}
+              videoUrl={piece.video?.url ?? null}
+              hasHd={!!piece.hd}
+            />
+          </div>
+          </>
         ) : (
           <p role="alert" className="rounded-xl border border-warn bg-warn-soft p-3">{t("edit.notAllowed")}</p>
         )}

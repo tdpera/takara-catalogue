@@ -13,17 +13,22 @@ import { publicPrice, type PriceMode, type PublicPrice } from "./public-price";
 import type { Category, Descriptions } from "./ai/shared";
 import { isLocale, type Locale } from "@/i18n";
 import { isValidSlug } from "./site-host";
+import { hdFrames } from "./media-view";
 
 export const SITE_PAGE = 24;
 export const TRAY_MAX = 24;
 export const SITE_LANG_COOKIE = "site_lang";
 
 type RawMedia = { path: string; thumb?: string | null; small?: string | null; frames?: number; cols?: number } | null;
+/** What customers see of a piece's media (private.customer_media in the database). */
+export type CustomerPhoto = { path: string; thumb: string | null; part: string; white: boolean };
+export type CustomerHd = { dir: string; frames: number; cell: number; white: boolean } | null;
 type RawPiece = {
   id: string; sku: string; name: string; category: Category; karat: Karat; gross_g: number; stone_g: number;
   making_per_g: number; making_flat: number | null; extras_aed: number; status: "in_stock" | "reserved" | "sold";
   created_at: string; updated_at: string; descriptions: Descriptions | null;
   photo: RawMedia; spin: RawMedia;
+  photos?: CustomerPhoto[]; hd?: CustomerHd; model?: { path: string } | null;
 };
 type RawSite = {
   shop_id: string; slug: string; name: string; logo: string | null; price_mode: PriceMode; vat_enabled: boolean;
@@ -37,7 +42,15 @@ export type SiteCard = {
   id: string; sku: string; name: string; category: Category; karat: Karat; gross_g: number;
   status: RawPiece["status"]; price: PublicPrice; photo: string | null; spin: SiteSpin | null;
 };
-export type SitePiece = SiteCard & { photoFull: string | null; descriptions: Descriptions; related: SiteCard[] };
+export type SitePhoto = { key: string; src: string; thumb: string | null; part: string };
+export type SitePiece = SiteCard & {
+  photoFull: string | null;
+  photos: SitePhoto[];
+  hd: { frames: number; urls: string[] } | null;
+  model: { url: string } | null;
+  descriptions: Descriptions;
+  related: SiteCard[];
+};
 
 /** Images go through /site-img, which checks each file belongs to the website before serving it. */
 export const siteImg = (slug: string, path: string | null | undefined) => (path ? `/site-img/${slug}/${path}` : null);
@@ -113,6 +126,9 @@ export async function getSitePiece(slug: string, sku: string): Promise<SitePiece
   return {
     ...toCard(slug, site, raw, now),
     photoFull: siteImg(slug, raw.photo?.path),
+    photos: (raw.photos ?? []).map((ph) => ({ key: ph.path, src: siteImg(slug, ph.path)!, thumb: siteImg(slug, ph.thumb), part: ph.part })),
+    hd: raw.hd?.frames ? { frames: raw.hd.frames, urls: hdFrames(raw.hd.dir, raw.hd.frames).map((f) => siteImg(slug, f)!) } : null,
+    model: raw.model ? { url: siteImg(slug, raw.model.path)! } : null,
     descriptions: raw.descriptions ?? {},
     related: raw.related.map((p) => toCard(slug, site, p, now)),
   };

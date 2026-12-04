@@ -8,6 +8,8 @@ import { AppHeader } from "@/components/AppHeader";
 import { SignOutButton } from "@/components/SignOutButton";
 import { DemoButton } from "@/components/DemoButton";
 import { isDemoPhone } from "@/lib/demo";
+import { whiteProvider } from "@/lib/white/config";
+import { WhiteAll } from "@/components/shop/WhiteAll";
 import { IconChart, IconChevron, IconCoins, IconGlobe, IconUsers, Logo } from "@/components/icons";
 
 export const metadata: Metadata = { title: "Shop" };
@@ -20,9 +22,10 @@ export default async function ShopPage() {
   const { t } = await getT();
   const isOwner = current.role === "owner";
   const isAdmin = current.role !== "salesperson";
-  const [{ data: site }, { data: platformAdmin }] = await Promise.all([
+  const [{ data: site }, { data: platformAdmin }, white] = await Promise.all([
     supabase.from("shop_sites").select("slug, published").eq("shop_id", current.shop_id).maybeSingle<{ slug: string; published: boolean }>(),
     supabase.rpc("is_platform_admin"),
+    whiteProvider(supabase),
   ]);
   const h = await headers();
   const origin = process.env.NEXT_PUBLIC_SITE_URL ?? `${h.get("x-forwarded-proto") ?? "http"}://${h.get("host")}`;
@@ -62,6 +65,7 @@ export default async function ShopPage() {
             </li>
           ))}
         </ul>
+        {isAdmin && white && <WhiteAll shopId={current.shop_id} />}
         {isDemoPhone(user.phone) && (
           <section className="space-y-2 rounded-[2px] border border-gold-line/60 bg-gold-soft/50 p-4">
             <h2 className="font-display text-xl">{t("demo.title")}</h2>

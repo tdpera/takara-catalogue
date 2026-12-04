@@ -11,6 +11,9 @@ import { appOrigin } from "@/lib/site-origin";
 import type { ShopReport } from "@/lib/report";
 import type { MessageKey, Translate } from "@/i18n";
 import { ReportView } from "@/components/report/ReportView";
+import { setModel3dPilot } from "@/app/admin/actions";
+import { AdminForm } from "@/components/admin/AdminForm";
+import { btn } from "@/components/ui";
 import { IconBack } from "@/components/icons";
 
 type Activity = {
@@ -20,6 +23,7 @@ type Activity = {
 type ShopDetail = {
   id: string; name: string; created_at: string; last_activity: string | null; staff: number;
   status: ShopStatus; status_changed_at: string | null; is_demo: boolean; rates_set_at: string | null; health: ShopHealth;
+  model3d_pilot: boolean;
   owners: { name: string | null; phone: string | null }[];
   site: { slug: string; published: boolean; price_mode: string } | null;
   report: ShopReport; activity: Activity[];
@@ -37,6 +41,7 @@ function describe(a: Activity, t: Translate): string {
     case "tray_created": return t(a.props.channel === "whatsapp" ? "admin.ev_tray_whatsapp" : "admin.ev_tray_in_store", { code: a.tray ?? "", count: Number(a.props.pieces ?? 0) });
     case "tray_opened": return t("admin.ev_tray_opened", { code: a.tray ?? "" });
     case "rates_set": return t("admin.ev_rates_set", { count: Number(a.props.karats ?? 0) });
+    case "model3d_pilot": return t(a.props.on ? "admin.ev_pilot_on" : "admin.ev_pilot_off");
     case "shop_status": return t(a.props.to === "active" ? (a.props.from === "pending" ? "admin.ev_shop_approved" : "admin.ev_shop_reactivated") : (a.props.from === "pending" ? "admin.ev_shop_declined" : "admin.ev_shop_suspended"));
     default: return a.kind;
   }
@@ -98,6 +103,18 @@ export default async function AdminShopPage({ params }: { params: Promise<{ id: 
               <StatusButtons id={s.id} name={s.name} status={s.status} t={t} />
             </>
           )}
+        </section>
+        <section aria-labelledby="pilot-h" className="space-y-3 rounded-[2px] border border-line bg-surface p-4 md:col-span-2">
+          <h2 id="pilot-h" className="eyebrow">{t("admin.pilotTitle")}</h2>
+          <p className="text-[15px]">
+            <span className="font-semibold">{s.model3d_pilot ? t("admin.pilotOn") : t("admin.pilotOff")}</span>
+            <span className="text-muted"> · {t("admin.pilotHint")}</span>
+          </p>
+          <AdminForm action={setModel3dPilot}>
+            <input type="hidden" name="shop" value={s.id} />
+            <input type="hidden" name="on" value={s.model3d_pilot ? "0" : "1"} />
+            <button className={btn}>{s.model3d_pilot ? t("admin.pilotStop") : t("admin.pilotStart")}</button>
+          </AdminForm>
         </section>
       </div>
 

@@ -5,13 +5,17 @@ import type { MessageKey } from "@/i18n";
 import type { OutboxPiece } from "@/lib/outbox/db";
 import { allPieces, discard, itemState, retryNow, startQueue, subscribe, uploadVideoNow, type QueueItemState } from "@/lib/outbox/queue";
 import { btn, btnLink } from "./ui";
+import { kickWhite } from "@/lib/white/worker";
 
 /** Header chip showing what's still uploading; opens a list with retry controls. */
-export function QueueStatus({ userId }: { userId: string }) {
+export function QueueStatus({ userId, shopId }: { userId: string; shopId: string }) {
   const { t } = useT();
   const [items, setItems] = useState<OutboxPiece[]>([]);
   const [online, setOnline] = useState(true);
   const [open, setOpen] = useState(false);
+
+  // White backgrounds waiting in this shop (e.g. a phone closed mid-way) carry on here.
+  useEffect(() => kickWhite(shopId), [shopId]);
 
   useEffect(() => {
     startQueue(userId);

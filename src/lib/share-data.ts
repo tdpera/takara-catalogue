@@ -8,6 +8,7 @@ import { getShopPricing } from "./shop-data";
 import { priceOf, type Karat } from "./pricing";
 import { formatAED, formatGrams } from "./format";
 import { sign } from "./catalogue";
+import { orderedPhotos, shownPhoto, type MediaRecord } from "./media-view";
 import type { ShareLine } from "./share-message";
 import type { Status } from "./catalogue-filters";
 
@@ -35,20 +36,24 @@ export async function loadShareItems(shopId: string, ids: string[], withPhotos =
   const supabase = await supabaseServer();
   const { data, error } = await supabase
     .from("pieces")
-    .select("id, sku, name, category, karat, gross_g, stone_g, making_per_g, making_flat, extras_aed, status, piece_media(type, storage_path, thumb_path)")
+    .select("id, sku, name, category, karat, gross_g, stone_g, making_per_g, making_flat, extras_aed, status, piece_media(id, type, part, storage_path, thumb_path, sort_order, created_at, clean_path, clean_thumb_path, clean_status, use_clean)")
     .eq("shop_id", shopId)
     .in("id", ids)
     .returns<
       {
         id: string; sku: string; name: string; category: string; karat: Karat; gross_g: number; stone_g: number;
         making_per_g: number; making_flat: number | null; extras_aed: number; status: Status;
-        piece_media: { type: string; storage_path: string; thumb_path: string | null }[];
+        piece_media: MediaRecord[];
       }[]
     >();
   if (error) throw error;
   const { rates, vatEnabled } = await getShopPricing(shopId);
-  const photoOf = (p: (typeof data)[number]) => p.piece_media.find((m) => m.type === "photo");
-  const urls = withPhotos ? await sign((data ?? []).flatMap((p) => [photoOf(p)?.thumb_path, photoOf(p)?.storage_path])) : new Map<string, string>();
+  // The main photo as the customer sees it: on white when that's ready.
+  const photoOf = (p: (typeof data)[number]) => {
+    const m = orderedPhotos(p.piece_media)[0];
+    return m ? shownPhoto(m) : undefined;
+  };
+  const urls = withPhotos ? await sign((data ?? []).flatMap((p) => [photoOf(p)?.thumb, photoOf(p)?.path])) : new Map<string, string>();
   const byId = new Map((data ?? []).map((p) => [p.id, p]));
   return ids.flatMap((id) => {
     const p = byId.get(id);
@@ -64,8 +69,8 @@ export async function loadShareItems(shopId: string, ids: string[], withPhotos =
       weight: formatGrams(p.gross_g),
       price: pr.ok ? formatAED(pr.price.totalWhole) : null,
       status: p.status,
-      thumb: (m?.thumb_path && urls.get(m.thumb_path)) || null,
-      photo: (m?.storage_path && urls.get(m.storage_path)) || null,
+      thumb: (m?.thumb && urls.get(m.thumb)) || null,
+      photo: (m?.path && urls.get(m.path)) || null,
     }];
   });
 }

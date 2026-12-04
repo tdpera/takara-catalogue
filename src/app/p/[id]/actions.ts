@@ -11,6 +11,7 @@ import { checkPiece, KARATS } from "@/lib/pricing";
 import { CATEGORIES } from "@/lib/ai/shared";
 import { STATUSES } from "@/lib/catalogue-filters";
 import { SOLD_VIA, soldValue } from "@/lib/sold";
+import { hdFrames } from "@/lib/media-view";
 
 type Result = { ok: true } | { ok: false; error: "auth" | "not_allowed" | "invalid" | "failed"; detail?: string };
 
@@ -99,7 +100,7 @@ export async function deletePiece(pieceId: string): Promise<Result> {
   if (!z.uuid().safeParse(pieceId).success) return { ok: false, error: "invalid" };
   const s = await session();
   if (!s) return { ok: false, error: "auth" };
-  const media = await s.supabase.from("piece_media").select("storage_path, thumb_path").eq("piece_id", pieceId);
+  const media = await s.supabase.from("piece_media").select("type, storage_path, thumb_path, clean_path, clean_thumb_path, frames").eq("piece_id", pieceId);
   if (media.error) return { ok: false, error: "failed", detail: media.error.message };
 
   const del = await s.supabase.from("pieces").delete().eq("id", pieceId).select("id");
@@ -108,11 +109,78 @@ export async function deletePiece(pieceId: string): Promise<Result> {
 
   // The rows are gone (piece_media cascades); now the files. A failure here leaves orphan
   // files only, which a later cleanup can remove; the piece itself is already deleted.
-  const paths = (media.data ?? []).flatMap((m) => [m.storage_path, m.thumb_path]).filter((p): p is string => !!p);
+  // HD 360°s are folders: every frame, as filmed and on white.
+  const paths = (media.data ?? [])
+    .flatMap((m) =>
+      m.type === "spin_hd"
+        ? [...hdFrames(m.storage_path, m.frames ?? 0), ...(m.clean_path ? hdFrames(m.clean_path, m.frames ?? 0) : [])]
+        : [m.storage_path, m.thumb_path, m.clean_path, m.clean_thumb_path],
+    )
+    .filter((p): p is string => !!p && !p.endsWith("/"));
   if (paths.length) {
     const rm = await s.supabase.storage.from("media").remove(paths);
     if (rm.error) console.error("[deletePiece] files not removed:", rm.error.message);
   }
   revalidatePath("/");
+  return { ok: true };
+}
+
+// ------------------------------------------------------------------ photos: white versions and close-ups
+
+const MediaId = z.uuid();
+
+/** Customers see the white version (true) or the original photo (false). */
+export async function setUseClean(pieceId: string, mediaId: string, use: boolean): Promise<Result> {
+  if (!MediaId.safeParse(mediaId).success || !z.uuid().safeParse(pieceId).success) return { ok: false, error: "invalid" };
+  const s = await session();
+  if (!s) return { ok: false, error: "auth" };
+  const { error } = await s.supabase.rpc("set_use_clean", { p_media: mediaId, p_use: !!use });
+  if (error) return { ok: false, error: error.code === "42501" ? "not_allowed" : "failed", detail: error.message };
+  revalidatePath(`/p/${pieceId}`);
+  return { ok: true };
+}
+
+/** Make the white version again (e.g. part of a chain was trimmed). */
+export async function retryWhite(pieceId: string, mediaId: string): Promise<Result> {
+  if (!MediaId.safeParse(mediaId).success || !z.uuid().safeParse(pieceId).success) return { ok: false, error: "invalid" };
+  const s = await session();
+  if (!s) return { ok: false, error: "auth" };
+  const { error } = await s.supabase.rpc("request_clean", { p_media: mediaId });
+  if (error) return { ok: false, error: error.code === "42501" ? "not_allowed" : "failed", detail: error.message };
+  revalidatePath(`/p/${pieceId}`);
+  return { ok: true };
+}
+
+/** Removes a close-up (never the main photo). Its files go too when the user may delete files. */
+export async function deleteCloseUp(pieceId: string, mediaId: string): Promise<Result> {
+  if (!MediaId.safeParse(mediaId).success || !z.uuid().safeParse(pieceId).success) return { ok: false, error: "invalid" };
+  const s = await session();
+  if (!s) return { ok: false, error: "auth" };
+  const del = await s.supabase
+    .from("piece_media")
+    .delete()
+    .eq("id", mediaId)
+    .eq("piece_id", pieceId)
+    .eq("type", "photo")
+    .neq("part", "main")
+    .select("storage_path, thumb_path, clean_path, clean_thumb_path");
+  if (del.error) return { ok: false, error: del.error.code === "42501" ? "not_allowed" : "failed", detail: del.error.message };
+  if (!del.data?.length) return { ok: false, error: "not_allowed" };
+  const paths = del.data.flatMap((m) => [m.storage_path, m.thumb_path, m.clean_path, m.clean_thumb_path]).filter((p): p is string => !!p);
+  const rm = await s.supabase.storage.from("media").remove(paths);
+  if (rm.error) console.error("[deleteCloseUp] files not removed:", rm.error.message);
+  revalidatePath(`/p/${pieceId}`);
+  revalidatePath(`/p/${pieceId}/edit`);
+  return { ok: true };
+}
+
+/** Whether customers see the piece's 3D model (pilot). */
+export async function setModelPublic(pieceId: string, mediaId: string, on: boolean): Promise<Result> {
+  if (!MediaId.safeParse(mediaId).success || !z.uuid().safeParse(pieceId).success) return { ok: false, error: "invalid" };
+  const s = await session();
+  if (!s) return { ok: false, error: "auth" };
+  const { error } = await s.supabase.rpc("set_model_public", { p_media: mediaId, p_on: !!on });
+  if (error) return { ok: false, error: error.code === "42501" ? "not_allowed" : "failed", detail: error.message };
+  revalidatePath(`/p/${pieceId}`);
   return { ok: true };
 }

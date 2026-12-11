@@ -11,5 +11,5 @@ export const DEMO_STAFF: { key: string; name: string; role: string; sections: st
 export function removeOldShop(db: SupabaseClient, name: string, ownerId: string): Promise<void>;
 export function loadDemoShop(
   db: SupabaseClient,
-  opts: { ownerId: string; ownerPhone: string; salesId?: string | null; log?: (line: string) => void },
+  opts: { ownerId: string; ownerPhone: string; salesId?: string | null; name?: string; log?: (line: string) => void },
 ): Promise<{ shopId: string; slug: string; token: string; trays: string[] }>;

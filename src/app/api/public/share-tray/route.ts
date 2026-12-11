@@ -1,7 +1,7 @@
 /**
- * POST /api/public/share-tray  { token, ids, channel: "whatsapp" | "in_store", lang }
+ * POST /api/public/share-tray  { token, ids, channel: "whatsapp" | "in_store", lang, note? }
  * A customer's answer to a Digital tray the shop sent: saves the pieces they'd like to see
- * (create_tray_from_share) and returns the code, a QR for staff, and a WhatsApp link with the
+ * (create_tray_from_share), with an optional message for the shop, and returns the code, a QR for staff, and a WhatsApp link with the
  * reply already written (to the shop's number, else the salesperson who sent the tray). Nothing
  * is ever sent from here; the customer presses send.
  */
@@ -22,6 +22,7 @@ const Body = z.object({
   ids: z.array(z.uuid()).min(1).max(24),
   channel: z.enum(["whatsapp", "in_store"]),
   lang: z.string().optional(),
+  note: z.string().trim().max(500).optional(),
 });
 type Share = { status: string; shop: string; reply_to: string | null; pieces: { id: string; sku: string; name: string }[] };
 
@@ -35,12 +36,13 @@ export async function POST(req: NextRequest) {
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return fail();
   const { token, ids, channel } = parsed.data;
+  const note = parsed.data.note || null;
   const db = siteDb();
   const share = await db.rpc<Share>("get_share", { p_token: token });
   if (!share || share.status !== "ok") return fail(404);
   const ip = (req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim() || req.headers.get("x-real-ip") || "unknown";
   const code = await db.rpc<string>("create_tray_from_share", {
-    p_token: token, p_piece_ids: ids, p_channel: channel, p_visitor: await visitorHash(ip, ua!, `share:${token}`),
+    p_token: token, p_piece_ids: ids, p_channel: channel, p_visitor: await visitorHash(ip, ua!, `share:${token}`), p_note: note,
   });
   if (!code) return fail(409);
 
@@ -48,7 +50,7 @@ export async function POST(req: NextRequest) {
   const t = makeT(lang);
   const chosen = new Set(ids);
   const lines = share.pieces.filter((p) => chosen.has(p.id)).map((p, i) => `${i + 1}. ${p.name} (${p.sku})`);
-  const text = [t("pub.replyMessage", { shop: share.shop }), ...lines, "", t("site.trayMessageCode", { code })].join("\n");
+  const text = [t("pub.replyMessage", { shop: share.shop }), ...lines, ...(note ? ["", note] : []), "", t("site.trayMessageCode", { code })].join("\n");
   const qr = await QRCode.toString(`${await appOrigin()}/trays?code=${code}`, { type: "svg", margin: 1, errorCorrectionLevel: "M", color: { dark: "#16130f", light: "#ffffff" } });
   return NextResponse.json(
     { ok: true, code, qr, whatsapp: share.reply_to ? whatsappLink(share.reply_to, text) : null },

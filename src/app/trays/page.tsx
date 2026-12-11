@@ -13,7 +13,7 @@ import { SharesList } from "@/app/shares/SharesList";
 
 export const metadata: Metadata = { title: "Trays" };
 
-type TrayRow = { id: string; code: string; piece_ids: string[]; channel: "whatsapp" | "in_store"; created_at: string; opened_at: string | null; share_id: string | null };
+type TrayRow = { id: string; code: string; piece_ids: string[]; channel: "whatsapp" | "in_store"; created_at: string; opened_at: string | null; share_id: string | null; note: string | null };
 
 /**
  * Digital trays, both ways. Staff send customers trays of pieces they pick (select pieces in the
@@ -37,7 +37,7 @@ export default async function TraysPage({ searchParams }: { searchParams: Promis
   }
   const since = new Date(Date.now() - 60 * 86400 * 1000).toISOString();
   const [{ data: trays }, sent] = await Promise.all([
-    supabase.from("site_trays").select("id, code, piece_ids, channel, created_at, opened_at, share_id").eq("shop_id", current.shop_id).gte("created_at", since).order("created_at", { ascending: false }).limit(60).returns<TrayRow[]>(),
+    supabase.from("site_trays").select("id, code, piece_ids, channel, created_at, opened_at, share_id, note").eq("shop_id", current.shop_id).gte("created_at", since).order("created_at", { ascending: false }).limit(60).returns<TrayRow[]>(),
     loadSentTrays(supabase, current.shop_id),
   ]);
   const sentTo = new Map(sent.map((s) => [s.id, s.client]));
@@ -118,6 +118,7 @@ export default async function TraysPage({ searchParams }: { searchParams: Promis
                       <span className="flex shrink-0 flex-col items-end gap-1">
                         {soldN > 0 && <span className="caps rounded-[2px] bg-ink px-2 py-0.5 text-[10px] font-semibold text-paper">{t("trays.soldN", { count: soldN })}</span>}
                         {!x.opened_at && <span className="caps rounded-[2px] bg-gold-soft px-2 py-0.5 text-[10px] font-semibold text-gold">{t("trays.new")}</span>}
+                        {x.note && <span className="caps rounded-[2px] border border-line px-2 py-0.5 text-[10px] font-semibold text-ink">{t("trays.hasMessage")}</span>}
                       </span>
                       <IconChevron size={16} className="text-muted" />
                     </Link>

@@ -224,10 +224,20 @@ html:not([data-splash="off"]) .intro { --hero-delay: 3.75s; }
   top: 0;
   z-index: 2;
   display: flex;
+  flex-direction: column;
+  align-items: center;
   justify-content: center;
   padding: 16px 0 26px;
   background: linear-gradient(var(--paper) 86%, transparent);
 }
+/* 01 · 02 · 03 · 04 under the phone: the step on screen is lit in gold. Phones show only its label. */
+.story-rail { display: flex; align-items: baseline; justify-content: center; gap: 4px; margin-top: 14px; font-size: 11.5px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+.story-rail span { display: inline-flex; align-items: baseline; gap: 5px; padding-bottom: 3px; border-bottom: 2px solid transparent; transition: color 0.4s ease, border-color 0.4s ease; }
+.story-rail span + span::before { content: "·"; margin-inline-end: 4px; color: var(--muted); }
+.story-rail b { font-family: var(--font-display); font-weight: 500; font-size: 12.5px; }
+.story-rail i { display: none; font-style: normal; }
+.story-rail[data-active="1"] [data-r="1"], .story-rail[data-active="2"] [data-r="2"], .story-rail[data-active="3"] [data-r="3"], .story-rail[data-active="4"] [data-r="4"] { color: var(--gold); border-color: var(--gold); }
+.story-rail[data-active="1"] [data-r="1"] i, .story-rail[data-active="2"] [data-r="2"] i, .story-rail[data-active="3"] [data-r="3"] i, .story-rail[data-active="4"] [data-r="4"] i { display: inline; }
 .story-phone {
   position: relative;
   width: min(48vw, 205px);
@@ -346,6 +356,8 @@ html:not([data-splash="off"]) .intro { --hero-delay: 3.75s; }
   .story-grid { grid-template-columns: 1fr 1fr; gap: 72px; }
   .story-phone-wrap { top: 10vh; height: 80vh; align-items: center; padding: 0; background: none; }
   .story-phone { width: 290px; }
+  .story-rail { margin-top: 22px; gap: 8px; font-size: 12px; }
+  .story-rail i { display: inline; }
   .scr { font-size: 13px; }
   .story-step { min-height: 80vh; text-align: start; }
   .step-text { margin-inline: 0; }

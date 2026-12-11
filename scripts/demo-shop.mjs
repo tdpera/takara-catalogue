@@ -288,11 +288,11 @@ async function demoStaffIds(db) {
  * Builds the demo shop for `ownerId` (and an optional salesperson). Returns its id, the website
  * address, the Digital tray's link token and the tray codes.
  */
-export async function loadDemoShop(db, { ownerId, ownerPhone, salesId = null, log = () => {} }) {
+export async function loadDemoShop(db, { ownerId, ownerPhone, salesId = null, name = DEMO_SHOP_NAME, log = () => {} }) {
   await removeDemoShops(db, ownerId);
   const shop = must(
     // The example shop is always open: it never waits for Takara's approval.
-    await db.from("shops").insert({ name: DEMO_SHOP_NAME, sku_prefix: "DS", default_making_per_g: 18, vat_enabled: true, created_by: ownerId, status: "active", is_demo: true, status_changed_at: new Date().toISOString() }).select("id").single(),
+    await db.from("shops").insert({ name, sku_prefix: "DS", default_making_per_g: 18, vat_enabled: true, created_by: ownerId, status: "active", is_demo: true, status_changed_at: new Date().toISOString() }).select("id").single(),
     "create shop",
   );
   must(await db.from("shop_members").insert({ shop_id: shop.id, user_id: ownerId, role: "owner" }), "add owner");
@@ -312,7 +312,7 @@ export async function loadDemoShop(db, { ownerId, ownerPhone, salesId = null, lo
 
   // A client, and a Digital tray the owner sent her two days ago, which she opened.
   const client = must(
-    await db.from("clients").insert({ shop_id: shop.id, salesperson_id: ownerId, name: "Fatima Al Mansoori", phone: "+971501234567", language: "ar", preferences: "Likes light pieces for daily wear; prefers 22K." }).select("id").single(),
+    await db.from("clients").insert({ shop_id: shop.id, salesperson_id: ownerId, name: "Fatima Al Mansoori", phone: "+971503845672", language: "en", preferences: "Likes light pieces for daily wear; prefers 22K." }).select("id").single(),
     "add client",
   );
   const share = must(
@@ -383,12 +383,14 @@ export async function loadDemoShop(db, { ownerId, ownerPhone, salesId = null, lo
   must(await db.from("site_views").insert(views), "add website visits");
 
   // Fatima's answer to the tray (opened in the shop, she bought the signet ring), and two trays
-  // made from the website's showcase.
+  // made from the website's showcase. Both clients wrote a message with their choice.
   const trays = [
-    { code: trayCode(), piece_ids: [idOf("signet"), idOf("bangle")], channel: "whatsapp", created_at: ago(52), opened_at: ago(50), share_id: share.id },
+    { code: trayCode(), piece_ids: [idOf("signet"), idOf("bangle")], channel: "whatsapp", created_at: ago(52), opened_at: ago(50), share_id: share.id,
+      note: "I'd like the signet ring. Is the bangle available a little smaller? I can come on Thursday evening." },
     { code: trayCode(), piece_ids: [idOf("bracelet"), idOf("earrings")], channel: "in_store", created_at: ago(26), opened_at: null, share_id: null },
     { code: trayCode(), piece_ids: [idOf("ring")], channel: "whatsapp", created_at: ago(3), opened_at: null, share_id: null },
-    { code: trayCode(), piece_ids: [idOf("set"), idOf("earrings")], channel: "whatsapp", created_at: ago(5), opened_at: null, share_id: share2.id },
+    { code: trayCode(), piece_ids: [idOf("set"), idOf("earrings")], channel: "whatsapp", created_at: ago(5), opened_at: null, share_id: share2.id,
+      note: "Could I see the bridal set and the jhumkas in person on Saturday? Is the set also possible in 18K?" },
   ];
   for (const t of trays) {
     const row = must(await db.from("site_trays").insert({ shop_id: shop.id, ...t, opened_by: t.opened_at ? ownerId : null }).select("id").single(), "add tray");

@@ -10,9 +10,10 @@ import { DemoButton } from "@/components/DemoButton";
 import { isDemoPhone } from "@/lib/demo";
 import { whiteProvider } from "@/lib/white/config";
 import { WhiteAll } from "@/components/shop/WhiteAll";
+import { DemoName } from "@/components/shop/DemoName";
 import { IconChart, IconChat, IconChevron, IconCoins, IconGlobe, IconUsers, Logo } from "@/components/icons";
 
-export const metadata: Metadata = { title: "Shop" };
+export const metadata: Metadata = { title: "Company" };
 // Loading the demo shop draws and uploads its pictures (10-20 s).
 export const maxDuration = 60;
 
@@ -72,6 +73,7 @@ export default async function ShopPage() {
             <h2 className="font-display text-xl">{t("demo.title")}</h2>
             <p className="text-[15px] text-muted">{t("demo.reloadIntro")}</p>
             <DemoButton label="demo.reload" />
+            {current.shop.is_demo && current.role === "owner" && <DemoName name={current.shop.name} />}
           </section>
         )}
         <SignOutButton userId={user.id} />

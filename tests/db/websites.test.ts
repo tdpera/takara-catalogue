@@ -153,3 +153,20 @@ describe("events, reports and the Takara dashboard", () => {
     expect((ok(await takara.db.from("platform_admins").select("user_id")) as unknown[]).length).toBe(0); // no direct reads
   });
 });
+
+// After the report checks, which count this shop's trays.
+describe("the client's message on a choice", () => {
+  it("a choice can carry the client's message (trimmed, up to 500 characters)", async () => {
+    const sent = ok(await sales.db.from("shares").insert({ shop_id: shop, salesperson_id: sales.id, piece_ids: [p2] }).select("public_token").single()) as { public_token: string };
+    const args = { p_token: sent.public_token, p_piece_ids: [p2], p_channel: "whatsapp" };
+    expect(ok(await adminClient().rpc("create_tray_from_share", { ...args, p_visitor: "n1", p_note: "x".repeat(501) }))).toBeNull();
+    const code = ok(await adminClient().rpc("create_tray_from_share", { ...args, p_visitor: "n1", p_note: "  Can I see it on Saturday?  " })) as string;
+    expect(ok(await owner.db.from("site_trays").select("note").eq("code", code).single())).toEqual({ note: "Can I see it on Saturday?" });
+    // the same choice again soon after keeps its code and takes the newer message
+    expect(ok(await adminClient().rpc("create_tray_from_share", { ...args, p_visitor: "n1", p_note: "Or Sunday?" }))).toBe(code);
+    expect(ok(await owner.db.from("site_trays").select("note").eq("code", code).single())).toEqual({ note: "Or Sunday?" });
+    // no message, or only spaces, is stored as none
+    const quiet = ok(await adminClient().rpc("create_tray_from_share", { ...args, p_visitor: "n2", p_note: "   " })) as string;
+    expect(ok(await owner.db.from("site_trays").select("note").eq("code", quiet).single())).toEqual({ note: null });
+  });
+});

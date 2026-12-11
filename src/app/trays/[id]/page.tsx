@@ -8,9 +8,11 @@ import { sign } from "@/lib/catalogue";
 import { getShopPricing } from "@/lib/shop-data";
 import { priceOf, type Karat } from "@/lib/pricing";
 import { formatAED, formatDubaiDateTime, formatGrams } from "@/lib/format";
-import type { MessageKey } from "@/i18n";
+import { isLocale, makeT, type MessageKey } from "@/i18n";
+import { whatsappLink } from "@/lib/share-message";
+import { btn } from "@/components/ui";
 import { AppHeader } from "@/components/AppHeader";
-import { IconBack } from "@/components/icons";
+import { IconBack, IconChat } from "@/components/icons";
 import { SellButton } from "../SellButton";
 import { orderedPhotos, shownPhoto, type MediaRecord } from "@/lib/media-view";
 import { forLabel, loadStaff, responsibleFor, responsibleMap } from "@/lib/staff";
@@ -30,14 +32,20 @@ export default async function TrayPage({ params }: { params: Promise<{ id: strin
   const { t, locale } = await getT();
   const { data: tray } = await supabase
     .from("site_trays")
-    .select("id, shop_id, code, piece_ids, channel, created_at, opened_at, share_id")
+    .select("id, shop_id, code, piece_ids, channel, created_at, opened_at, share_id, note")
     .eq("id", id)
-    .maybeSingle<{ id: string; shop_id: string; code: string; piece_ids: string[]; channel: "whatsapp" | "in_store"; created_at: string; opened_at: string | null; share_id: string | null }>();
+    .maybeSingle<{ id: string; shop_id: string; code: string; piece_ids: string[]; channel: "whatsapp" | "in_store"; created_at: string; opened_at: string | null; share_id: string | null; note: string | null }>();
   if (!tray) notFound();
-  // A reply to a tray someone in the shop sent: name the client for the salesperson who sent it.
+  // A reply to a tray someone in the shop sent: name the client for the salesperson who sent it
+  // (clients are private to whoever added them, so others just see "a reply to a tray you sent").
   const { data: sentTray } = tray.share_id
-    ? await supabase.from("shares").select("client:clients(name)").eq("id", tray.share_id).maybeSingle<{ client: { name: string } | null }>()
+    ? await supabase.from("shares").select("client:clients(name, phone, language)").eq("id", tray.share_id).maybeSingle<{ client: { name: string; phone: string | null; language: string | null } | null }>()
     : { data: null };
+  const client = sentTray?.client ?? null;
+  // The client's message, and a reply the salesperson sends themselves, in the client's language.
+  const greeting = client?.phone && tray.note
+    ? makeT(isLocale(client.language) ? client.language : "en")("trays.replyGreeting", { name: client.name, code: tray.code, shop: current.shop.name })
+    : null;
   const { data: rows } = await supabase
     .from("pieces")
     .select("id, sku, name, category, karat, gross_g, stone_g, making_per_g, making_flat, extras_aed, status, sold_via, piece_media(id, type, part, storage_path, thumb_path, sort_order, created_at, clean_path, clean_thumb_path, clean_status, use_clean)")
@@ -114,6 +122,36 @@ export default async function TrayPage({ params }: { params: Promise<{ id: strin
           })}
         </ol>
         {pieces.length < tray.piece_ids.length && <p className="text-sm text-muted">{t("trays.missing")}</p>}
+
+        {tray.note && (
+          <section aria-labelledby="msg-h" className="space-y-3" data-client-message>
+            <h2 id="msg-h" className="eyebrow">{t("trays.clientMessage")}</h2>
+            <figure className="rounded-[2px] border border-line bg-surface p-4">
+              <blockquote dir="auto" className="text-[16px] leading-relaxed whitespace-pre-line [overflow-wrap:anywhere]">{tray.note}</blockquote>
+              <figcaption className="mt-2 text-[13px] text-muted">
+                {client && <>{t("trays.messageFrom", { name: client.name })} · </>}
+                {formatDubaiDateTime(tray.created_at, locale)}
+              </figcaption>
+            </figure>
+            {client?.phone && greeting ? (
+              <div className="flex flex-wrap gap-2.5">
+                <a
+                  href={whatsappLink(client.phone, greeting)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="caps inline-flex min-h-11 items-center justify-center gap-2 rounded-[2px] bg-[#1f6f4a] px-4 text-[12px] font-semibold text-white hover:opacity-90"
+                >
+                  <IconChat size={17} /> {t("trays.replyWhatsApp")}
+                </a>
+                <a href={`tel:${client.phone}`} className={btn}>
+                  {t("trays.callClient")} <span dir="ltr" className="num">{client.phone}</span>
+                </a>
+              </div>
+            ) : (
+              <p className="text-sm text-muted">{t("trays.replyInPerson")}</p>
+            )}
+          </section>
+        )}
       </main>
     </>
   );

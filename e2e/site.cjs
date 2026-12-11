@@ -141,7 +141,7 @@ const html = async (p, url) => { await go(p, url); return p.content(); };
   const o = await oc.newPage();
   o.on('pageerror', (e) => errors.push('owner: ' + e.message));
   await login(o, '050 000 0001');
-  check('Trays and Shop tabs on phones', (await o.locator('nav.bottom-nav').innerText()).includes('TRAYS') && (await o.locator('nav.bottom-nav').innerText()).includes('SHOP'));
+  check('Trays and Company tabs on phones', (await o.locator('nav.bottom-nav').innerText()).includes('TRAYS') && (await o.locator('nav.bottom-nav').innerText()).includes('COMPANY'));
   await go(o, app + '/trays?code=' + code.toLowerCase());
   check('typing the code opens the tray (any case)', /\/trays\/[0-9a-f-]{36}$/.test(o.url()));
   check('opening records the visit', sql(`select opened_at is not null from site_trays where code='${code}'`) === 't');
@@ -189,7 +189,7 @@ const html = async (p, url) => { await go(p, url); return p.content(); };
   await o.waitForURL(/\/admin\/shops\//); await o.getByRole('heading', { name: 'Recent activity' }).waitFor({ timeout: 15000 });
   const detail = await o.content();
   check("shop detail: activity in plain words", detail.includes(`Staff opened tray ${code}`));
-  check('the dashboard never shows client names or numbers', !detail.includes('Fatima') && !detail.includes('501234567') && !detail.includes('50 123 4567'));
+  check('the dashboard never shows client names or numbers', !detail.includes('Fatima') && !detail.includes('503845672') && !detail.includes('50 384 5672'));
   await shot(o, 'admin-shop', true);
 
   // ---------- a new shop waits for Takara's approval (seeded: Pearl Souq Jewellers, 050 000 0004)
@@ -249,6 +249,8 @@ const html = async (p, url) => { await go(p, url); return p.content(); };
   // ---------- the demo account
   await go(c, app + '/login');
   check('sign-in page offers the demo number and code', await visible(c.getByText('050 000 0001')) && await visible(c.getByRole('button', { name: 'Use the demo number' })));
+  await c.locator('[data-step="2"]').scrollIntoViewIfNeeded();
+  check('intro: the 01-04 rail lights the step on screen', await until(async () => (await c.locator('[data-rail]').getAttribute('data-active')) === '2'));
   await go(s, app + '/shop');
   check("other accounts don't get the demo button", (await s.getByRole('button', { name: /demo shop/ }).count()) === 0);
   await go(o, app + '/shop');
@@ -274,6 +276,46 @@ const html = async (p, url) => { await go(p, url); return p.content(); };
   check("client page: interest, every open and the new enquiry", await visible(o.getByRole('heading', { name: 'Anjali Menon', level: 1 }))
     && (await o.getByText('Opened your tray').count()) === 7 && await visible(o.getByText('Chose 2 pieces from your tray')) && await visible(o.getByRole('link', { name: 'See their choice' })));
   await o.screenshot({ path: OUT + '/client-page.png', fullPage: true });
+  await o.getByRole('link', { name: 'See their choice' }).click();
+  await o.waitForURL(/\/trays\/[0-9a-f-]{36}$/);
+  const anjaliReply = await o.getByRole('link', { name: 'Reply on WhatsApp' }).getAttribute('href').catch(() => '');
+  check("tray page: the client's message, with a WhatsApp reply to her number", await visible(o.getByText('Could I see the bridal set and the jhumkas in person on Saturday?'))
+    && anjaliReply.startsWith('https://wa.me/971507654321?text=') && await visible(o.getByRole('link', { name: /^Call/ })), anjaliReply);
+  await o.screenshot({ path: OUT + '/tray-message.png', fullPage: true });
+  await go(o, app + '/trays');
+  check('trays list marks choices that carry a message', await visible(o.locator('main').getByText('Message', { exact: true })));
+
+  // Fatima's tray opens in English; she chooses a piece and adds a message; the shop can reply.
+  const fatimaToken = sql("select s.public_token from shares s join clients c on c.id = s.client_id where c.name = 'Fatima Al Mansoori'");
+  await go(c, app + '/s/' + fatimaToken);
+  check("Fatima's tray opens in English", (await c.locator('div.min-h-dvh[lang]').getAttribute('lang')) === 'en');
+  await c.getByRole('button', { name: "I'd like to see this" }).first().click();
+  await c.getByRole('button', { name: '+ Add a message for the shop (optional)' }).click();
+  await c.getByLabel('Your message for the shop (optional)').fill('Can I come on Friday after 5?');
+  await c.getByRole('button', { name: 'Show in the shop' }).click();
+  await c.locator('[data-tray-code]').waitFor();
+  const fCode = (await c.locator('[data-tray-code]').innerText()).trim();
+  check("the client's message is saved with her choice", sql(`select note from site_trays where code='${fCode}'`) === 'Can I come on Friday after 5?');
+  await go(o, app + '/trays/' + sql(`select id from site_trays where code='${fCode}'`));
+  const fReply = await o.getByRole('link', { name: 'Reply on WhatsApp' }).getAttribute('href').catch(() => '');
+  check('the shop sees it and replies on WhatsApp to her number, in English, with the code', await visible(o.getByText('Can I come on Friday after 5?'))
+    && fReply.startsWith('https://wa.me/971503845672?text=') && decodeURIComponent(fReply).includes(`tray ${fCode}`), fReply);
+
+  // Before a pitch: the demo shop takes the retailer's name, everywhere, and keeps it when rebuilt.
+  check('the Shop tab is called Company', (await o.locator('nav.bottom-nav').innerText()).includes('COMPANY'));
+  await go(o, app + '/shop');
+  await o.getByLabel('Shop name for this pitch').fill('Al Noor Jewellers');
+  await o.getByRole('button', { name: 'Save name' }).click();
+  check('renaming the demo shop for a pitch', await visible(o.getByText('Saved.')) && await until(() => sql("select name from shops where is_demo and sku_prefix = 'DS'") === 'Al Noor Jewellers')
+    && await visible(o.getByRole('heading', { name: 'Al Noor Jewellers', level: 1 })));
+  await o.getByRole('button', { name: 'Rebuild the demo shop' }).click();
+  await o.waitForURL(app + '/', { timeout: 90000 });
+  check('rebuilding keeps the pitch name', await until(() => sql("select count(*) from pieces p join shops s on s.id = p.shop_id where s.is_demo and s.sku_prefix = 'DS'") === '10', 60000)
+    && sql("select name from shops where is_demo and sku_prefix = 'DS'") === 'Al Noor Jewellers');
+  await go(o, app + '/shop');
+  await o.getByLabel('Shop name for this pitch').fill('Demo Store');
+  await o.getByRole('button', { name: 'Save name' }).click();
+  check('and back to Demo Store', await until(() => sql("select name from shops where is_demo and sku_prefix = 'DS'") === 'Demo Store'));
 
   // Sign out from the header, then the demo number lands on the demo shop again.
   await go(o, app + '/');

@@ -267,11 +267,13 @@ caches, bump its `VERSION`.
 
 1. **Database:** paste `supabase/updates/update-staff-contact.sql` into the SQL Editor and run it
    (or the file the app names, if your database is older).
-2. **Rebuild the demo:** sign in with 050 000 0001 and tap **Rebuild the demo shop** on the Shop
+2. **Rebuild the demo:** sign in with 050 000 0001 and tap **Rebuild the demo shop** on the Company
    page (it becomes "Demo Store", with a team and a second client).
 3. **Remove a shop you don't want** (for example a test shop on the demo number): `/admin` → the
    shop → **Delete shop**, type its name, confirm. This can't be undone.
 4. **Messages from shops** arrive in `/admin/messages` and under "Needs attention".
+5. **Before a pitch:** on the demo number, open **Company** → "Shop name for this pitch", type the
+   retailer's name and save. Rebuilding the demo shop keeps that name.
 
 ### White backgrounds, close-ups and the 3D model pilot
 

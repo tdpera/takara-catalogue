@@ -42,7 +42,7 @@ const section = (p, heading) => p.locator('section', { has: p.getByRole('heading
   await o.waitForURL(app + '/contact');
   check('the Shop page opens Contact Takara', await visible(o.getByRole('heading', { name: 'Contact Takara', level: 1 })));
   check('it explains what it is for, and has nothing in it yet', await visible(o.getByText(/Ask for a change to your website, report a problem, or ask a question/)) && await visible(o.getByText('No messages yet')));
-  check('the Shop tab stays current on phones', /SHOP/i.test(await o.locator('nav.bottom-nav a[aria-current="page"]').innerText()));
+  check('the Company tab stays current on phones', /COMPANY/i.test(await o.locator('nav.bottom-nav a[aria-current="page"]').innerText()));
   await shot(o, 'contact-empty', true);
 
   await o.getByRole('button', { name: 'Send', exact: true }).click();

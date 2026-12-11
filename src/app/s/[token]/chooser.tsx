@@ -68,6 +68,8 @@ export function ChooseBar({ token, lang, canWhatsApp }: { token: string; lang: s
   const [busy, setBusy] = useState<null | "whatsapp" | "in_store">(null);
   const [error, setError] = useState(false);
   const [shown, setShown] = useState<Saved | null>(null);
+  const [noteOpen, setNoteOpen] = useState(false);
+  const [note, setNote] = useState("");
 
   async function save(channel: "whatsapp" | "in_store"): Promise<Saved | null> {
     setBusy(channel);
@@ -76,7 +78,7 @@ export function ChooseBar({ token, lang, canWhatsApp }: { token: string; lang: s
       const r = await fetch("/api/public/share-tray", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ token, ids: chosen, channel, lang }),
+        body: JSON.stringify({ token, ids: chosen, channel, lang, note: note.trim() || undefined }),
       });
       const j = (await r.json()) as { ok: boolean } & Partial<Saved>;
       if (!r.ok || !j.ok || !j.code) throw new Error();
@@ -108,9 +110,27 @@ export function ChooseBar({ token, lang, canWhatsApp }: { token: string; lang: s
 
   if (chosen.length === 0) return null;
   return (
-    <div className="slide-up fixed inset-x-0 bottom-0 z-30 border-t border-line bg-paper/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-lift backdrop-blur-md">
+    <section aria-labelledby="choice-count" className="slide-up fixed inset-x-0 bottom-0 z-30 border-t border-line bg-paper/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-lift backdrop-blur-md">
       <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-2.5">
-        <p className="me-auto font-medium" aria-live="polite">{t("pub.chosenCount", { count: chosen.length })}</p>
+        {noteOpen ? (
+          <label className="basis-full">
+            <span className="text-[13px] font-medium text-muted">{t("pub.noteLabel")}</span>
+            <textarea
+              autoFocus
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              maxLength={500}
+              rows={2}
+              placeholder={t("pub.notePlaceholder")}
+              className="mt-1 block w-full resize-none rounded-[2px] border border-line bg-surface px-3 py-2 text-[15px] focus:border-ink focus:outline-none"
+            />
+          </label>
+        ) : (
+          <button type="button" onClick={() => setNoteOpen(true)} className="basis-full text-start text-[13.5px] font-medium text-muted underline underline-offset-4 hover:text-ink">
+            {t("pub.addNote")}
+          </button>
+        )}
+        <p id="choice-count" className="me-auto font-medium" aria-live="polite">{t("pub.chosenCount", { count: chosen.length })}</p>
         {canWhatsApp && (
           <button
             type="button"
@@ -137,7 +157,7 @@ export function ChooseBar({ token, lang, canWhatsApp }: { token: string; lang: s
         </button>
         {error && <p role="alert" className="basis-full text-sm font-medium text-danger">{t("site.trayFailed")}</p>}
       </div>
-    </div>
+    </section>
   );
 }
 

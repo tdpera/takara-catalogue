@@ -217,6 +217,15 @@ export default async function LoginPage() {
                 </div>
               </div>
             </div>
+            {/* Which step the phone is showing; the list below reads the steps out, so this is for the eye only. */}
+            <p className="story-rail" data-rail data-active="1" aria-hidden="true">
+              {[1, 2, 3, 4].map((n) => (
+                <span key={n} data-r={n}>
+                  <b dir="ltr">0{n}</b>
+                  <i>{t(`intro.rail${n}` as "intro.rail1")}</i>
+                </span>
+              ))}
+            </p>
           </div>
 
           <ol className="story-steps">

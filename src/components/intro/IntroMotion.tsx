@@ -2,7 +2,7 @@
 /**
  * The introduction page's scroll choreography, in one small observer:
  *  - [data-reveal] elements get [data-in] the first time they scroll into view (CSS animates);
- *  - the "how it works" story sets [data-active] on its phone to the step being read;
+ *  - the "how it works" story sets [data-active] on its phone (and the 01-04 rail under it) to the step being read;
  *  - the hero fades and drifts as it scrolls away (a CSS variable, --hero).
  * Before this runs (or without JavaScript) everything is simply visible: the hidden starting
  * states only apply once the page is marked [data-motion].
@@ -30,12 +30,14 @@ export function IntroMotion() {
     root.querySelectorAll("[data-reveal]").forEach((el) => reveal.observe(el));
 
     const phone = root.querySelector<HTMLElement>("[data-phone]");
+    const rail = root.querySelector<HTMLElement>("[data-rail]");
     const steps = new IntersectionObserver(
       (entries) => {
         for (const e of entries) {
           if (e.isIntersecting && phone) {
             const n = (e.target as HTMLElement).dataset.step!;
             phone.setAttribute("data-active", n);
+            rail?.setAttribute("data-active", n);
             root.querySelectorAll("[data-step]").forEach((s) => s.toggleAttribute("data-current", s === e.target));
           }
         }

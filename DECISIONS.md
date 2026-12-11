@@ -813,3 +813,25 @@ pilot on a few pieces.
   client page and signing out from the header). Accessibility scan (axe) of the new screens and
   the account menu, in English/light and Arabic/dark: no violations. The demo pictures are 204
   files, 11.4 MB, rendered in about 13 minutes (`node scripts/demo-photos/render.mjs`).
+
+### Second round (before the database update was applied)
+
+- **The client's message on a choice.** When a client chooses pieces from a tray they were sent,
+  they can add a short message (at most 500 characters, collapsed to one line until tapped). It
+  is stored on the choice (`site_trays.note`, through `create_tray_from_share`'s new `p_note`
+  argument, in the same, not-yet-applied migration) and added to the WhatsApp text the client sends.
+  The tray page shows it under the pieces as "Client's message". The salesperson who sent the
+  tray, who can see the client, also gets **Reply on WhatsApp** (a `wa.me` link with a greeting in
+  the client's language and the tray code) and **Call**. They press send themselves, and Takara
+  still never messages clients. Others in the shop see the message and "Reply when they come in
+  or message you". The Trays list marks choices that carry a message.
+- **A 01 · 02 · 03 · 04 rail under the intro's phone** shows which step the phone is on, in gold.
+  The page has four steps, so the rail shows four. On phones only the current step's label
+  is shown, so the rail fits on one line. Screen readers skip it, because the step list already
+  reads the steps out.
+- **Fatima** now has a real number the founders can show on their own phone, and English as
+  her language, so her tray opens in English. Her choice and Anjali's each carry a message.
+- **A demo shop name for each pitch.** The demo panel on the Company page has "Shop name for this
+  pitch", for the demo account and the demo shop only. The app, the website and every tray show
+  that name. Rebuilding the demo shop keeps the name.
+- **"Shop" is now "Company"** on the tab bar (الشركة, कंपनी, കമ്പനി). The address is still `/shop`.

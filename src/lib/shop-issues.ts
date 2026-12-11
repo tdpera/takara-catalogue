@@ -4,7 +4,8 @@
  */
 import { rateAgeDays } from "./rates";
 
-export type ShopHealth = { choices_waiting: number; ai_errors_7d: number; no_photo: number };
+/** messages_waiting: the shop's "Contact Takara" messages no Takara admin has read yet. */
+export type ShopHealth = { choices_waiting: number; ai_errors_7d: number; no_photo: number; messages_waiting?: number };
 export type ShopStatus = "pending" | "active" | "suspended";
 
 /** The fields of an admin_shops / admin_shop row this needs. */
@@ -17,17 +18,22 @@ export type ShopIssueInput = {
   health: ShopHealth;
 };
 
-export type IssueKind = "choices" | "ai" | "photos" | "rates" | "quiet" | "nosite";
-/** 3: customers are waiting; 2: something is broken or out of date; 1: worth a call; 0: a note. */
+export type IssueKind = "messages" | "choices" | "ai" | "photos" | "rates" | "quiet" | "nosite";
+/** 3: customers or the shop are waiting; 2: something is broken or out of date; 1: worth a call; 0: a note. */
 export type Issue = { kind: IssueKind; level: 0 | 1 | 2 | 3; count: number };
 
 const DAY = 86400_000;
 
-/** A shop's issues, worst first. Only open shops have any: one waiting or suspended has nothing to fix. */
+/**
+ * A shop's issues, worst first. Messages waiting for Takara's answer count whatever the shop's
+ * status (a shop waiting for approval or suspended can still write); everything else only for
+ * open shops, as one waiting or suspended has nothing to fix.
+ */
 export function shopIssues(s: ShopIssueInput, now: Date = new Date()): Issue[] {
-  if (s.status !== "active") return [];
-  const out: Issue[] = [];
   const h = s.health;
+  const messages: Issue[] = (h.messages_waiting ?? 0) > 0 ? [{ kind: "messages", level: 3, count: h.messages_waiting ?? 0 }] : [];
+  if (s.status !== "active") return messages;
+  const out: Issue[] = [...messages];
   if (h.choices_waiting > 0) out.push({ kind: "choices", level: 3, count: h.choices_waiting });
   if (h.ai_errors_7d > 0) out.push({ kind: "ai", level: 2, count: h.ai_errors_7d });
   if (h.no_photo > 0) out.push({ kind: "photos", level: 2, count: h.no_photo });

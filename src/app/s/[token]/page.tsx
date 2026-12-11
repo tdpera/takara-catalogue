@@ -208,6 +208,7 @@ export default async function SharedPage({ params, searchParams }: { params: Pro
           <p className="wordmark flex items-center justify-center gap-2 pt-4 pb-2 text-[10px] font-semibold text-muted">
             <Logo size={16} /> Takara
           </p>
+          {(await siteDb().isDemoShare(token)) && <p className="pb-2 text-center text-[12px] text-muted">{t("nav.sampleShop")}</p>}
         </main>
       </div>
       <ChooseBar token={token} lang={locale} canWhatsApp={!!share.reply_to} />

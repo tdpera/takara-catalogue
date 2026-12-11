@@ -259,8 +259,19 @@ caches, bump its `VERSION`.
 5. **The demo** for pitching and judging: in Supabase, Authentication → Sign In / Providers →
    Phone, add the test number `971500000001` with code `123456` (once). Then sign in with
    050 000 0001 / 123456 and tap **Load the demo shop**: catalogue, website at `/site/demo`,
-   trays and a report, ready in about 20 seconds. Its pictures are drawings marked "DEMO".
+   trays, a team, two clients and a report, ready in about 30 seconds. Its pictures are
+   photo-quality renders of sample pieces; the shop is called Demo Store.
    The demo shop never needs approval.
+
+### Staff responsibility, Contact Takara and client interest
+
+1. **Database:** paste `supabase/updates/update-staff-contact.sql` into the SQL Editor and run it
+   (or the file the app names, if your database is older).
+2. **Rebuild the demo:** sign in with 050 000 0001 and tap **Rebuild the demo shop** on the Shop
+   page (it becomes "Demo Store", with a team and a second client).
+3. **Remove a shop you don't want** (for example a test shop on the demo number): `/admin` → the
+   shop → **Delete shop**, type its name, confirm. This can't be undone.
+4. **Messages from shops** arrive in `/admin/messages` and under "Needs attention".
 
 ### White backgrounds, close-ups and the 3D model pilot
 

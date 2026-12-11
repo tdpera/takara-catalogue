@@ -1,12 +1,14 @@
 // The demo shop, built the same way by the seed script (pnpm seed) and by the app's
-// "Load the demo shop" button for the demo account (src/lib/demo.ts): 10 pieces with drawn
-// pictures marked "DEMO" (never fake stock photos), today's rates, a client, a Digital tray sent to
-// her and her answer, a website with a few showcase pieces, website visits, trays and a sale.
+// "Load the demo shop" button for the demo account (src/lib/demo.ts): 10 sample pieces with
+// rendered photos (scripts/demo-photos: white versions, close-ups, 360° and HD frames), a team of
+// 4 with their sections, today's rates, two clients with Digital trays and their answers, a website
+// with a few showcase pieces, website visits, trays and a sale. It's called "Demo Store", and its
+// public pages say "Sample shop by Takara" (DECISIONS §29).
 // Running it again replaces the previous demo shop of the same owner and its files.
 import { randomUUID } from "node:crypto";
-import { photoPng, spritePng } from "./demo-art.mjs";
+import { demoAsset, demoManifest } from "./demo-photos/assets.mjs";
 
-export const DEMO_SHOP_NAME = "Al Noor Jewellers (demo)";
+export const DEMO_SHOP_NAME = "Demo Store";
 
 // ------------------------------------------------------------------ demo content
 
@@ -135,11 +137,29 @@ function must(res, what) {
   return res.data;
 }
 
+/** Removes every file under the shop's folders (photos, spins, HD frames, white versions, logo). */
 export async function removeShopFiles(db, shopId) {
-  const dirs = must(await db.storage.from("media").list(shopId, { limit: 1000 }), "list demo files");
-  for (const dir of dirs) {
-    const files = must(await db.storage.from("media").list(`${shopId}/${dir.name}`, { limit: 1000 }), "list demo files");
-    if (files.length) must(await db.storage.from("media").remove(files.map((f) => `${shopId}/${dir.name}/${f.name}`)), "remove demo files");
+  for (const bucket of ["media", "branding"]) {
+    const files = [];
+    const walk = async (dir) => {
+      const { data, error } = await db.storage.from(bucket).list(dir, { limit: 1000 });
+      if (error) return; // a bucket that doesn't exist or holds nothing for this shop
+      for (const e of data ?? []) {
+        if (e.id == null) await walk(`${dir}/${e.name}`); // a folder
+        else files.push(`${dir}/${e.name}`);
+      }
+    };
+    await walk(shopId);
+    for (let i = 0; i < files.length; i += 500) must(await db.storage.from(bucket).remove(files.slice(i, i + 500)), "remove shop files");
+  }
+}
+
+/** Deletes the owner's earlier demo shops, whatever they were called (and their pictures). */
+export async function removeDemoShops(db, ownerId) {
+  const old = must(await db.from("shops").select("id").eq("is_demo", true).eq("created_by", ownerId), "find old demo shop");
+  for (const s of old) {
+    await removeShopFiles(db, s.id);
+    must(await db.from("shops").delete().eq("id", s.id), "remove old demo shop");
   }
 }
 
@@ -153,14 +173,14 @@ export async function removeOldShop(db, name, ownerId) {
 }
 
 /** Adds pieces with drawn pictures; returns their ids in order. `ageH` is the gap between "added" times. */
-export async function addPieces(db, shopId, list, { owner, sales = null, ageH = 31, size = 900, log = () => {} }) {
+export async function addPieces(db, shopId, list, { owner, sales = null, staffFor = null, ageH = 31, log = () => {} }) {
   const out = [];
-  const upload = async (path, bytes) => must(await db.storage.from("media").upload(path, bytes, { contentType: "image/png", upsert: true }), `upload ${path}`);
+  const upload = async (path, bytes) => must(await db.storage.from("media").upload(path, bytes, { contentType: "image/jpeg", upsert: true }), `upload ${path}`);
   for (const [i, p] of list.entries()) {
     const id = randomUUID();
     // Spread "added" times out, newest last in the list (so newest first in the catalogue).
     const createdAt = new Date(Date.now() - (list.length - i) * ageH * 3600 * 1000).toISOString();
-    const by = i % 3 === 2 && sales ? sales : owner;
+    const by = staffFor?.(p, i) ?? (i % 3 === 2 && sales ? sales : owner);
     must(
       await db.from("pieces").insert({
         id, shop_id: shopId, name: p.name, category: p.category, karat: p.karat, gross_g: p.gross_g, stone_g: p.stone_g ?? "0",
@@ -170,18 +190,55 @@ export async function addPieces(db, shopId, list, { owner, sales = null, ageH = 
       `add ${p.name}`,
     );
     const dir = `${shopId}/${id}`;
-    const photoId = randomUUID();
-    const photo = photoPng(p.art, size);
-    const thumb = photoPng(p.art, 480);
-    await Promise.all([upload(`${dir}/photo-${photoId}.png`, photo), upload(`${dir}/photo-${photoId}-thumb.png`, thumb)]);
-    const media = [{ id: photoId, piece_id: id, shop_id: shopId, type: "photo", storage_path: `${dir}/photo-${photoId}.png`, thumb_path: `${dir}/photo-${photoId}-thumb.png`, bytes: photo.length, sort_order: 0, created_by: by, created_at: createdAt }];
-    if (p.spin) {
+    const media = [];
+    // Rendered photos (scripts/demo-photos): the studio shot as the original, with its white
+    // version already made, then the close-ups, then the 360° (sprite and HD frames, on white).
+    const filesOf = demoManifest().files.filter((f) => f.kind === p.art);
+    const file = (role) => filesOf.find((f) => f.role === role);
+    const photo = async (role, part, sort) => {
+      const mid = randomUUID();
+      const pre = role === "main" ? "" : `${role}-`;
+      const paths = {
+        main: `${dir}/photo-${mid}.jpg`, thumb: `${dir}/photo-${mid}-thumb.jpg`,
+        white: `${dir}/photo-${mid}-wdemo.jpg`, whiteThumb: `${dir}/photo-${mid}-wdemo-thumb.jpg`,
+      };
+      const main = demoAsset(file(role).path);
+      await Promise.all([
+        upload(paths.main, main),
+        upload(paths.thumb, demoAsset(file(role === "main" ? "thumb" : `${pre}thumb`).path)),
+        upload(paths.white, demoAsset(file(role === "main" ? "white" : `${pre}white`).path)),
+        upload(paths.whiteThumb, demoAsset(file(role === "main" ? "white-thumb" : `${pre}white-thumb`).path)),
+      ]);
+      media.push({
+        id: mid, piece_id: id, shop_id: shopId, type: "photo", part, storage_path: paths.main, thumb_path: paths.thumb, bytes: main.length,
+        clean_path: paths.white, clean_thumb_path: paths.whiteThumb, clean_status: "ok", sort_order: sort, created_by: by, created_at: createdAt,
+      });
+    };
+    await photo("main", "main", 0);
+    let sort = 2;
+    for (const f of filesOf.filter((f) => /^closeup:[a-z]+$/.test(f.role))) await photo(f.role, f.role.slice(8), sort++);
+    const sprite = file("sprite");
+    if (p.spin && sprite) {
       const spinId = randomUUID();
-      const sprite = spritePng(p.art, 360);
-      await Promise.all([upload(`${dir}/spin-${spinId}.png`, sprite), upload(`${dir}/spin-${spinId}-small.png`, spritePng(p.art, 120))]);
-      media.push({ id: spinId, piece_id: id, shop_id: shopId, type: "spin_sprite", storage_path: `${dir}/spin-${spinId}.png`, thumb_path: `${dir}/spin-${spinId}-small.png`, bytes: sprite.length, frames: 24, cols: 6, cell_px: 360, sort_order: 1, created_by: by, created_at: createdAt });
+      const bytes = demoAsset(sprite.path);
+      await Promise.all([upload(`${dir}/spin-${spinId}.jpg`, bytes), upload(`${dir}/spin-${spinId}-small.jpg`, demoAsset(file("sprite-small").path))]);
+      media.push({ id: spinId, piece_id: id, shop_id: shopId, type: "spin_sprite", part: "main", storage_path: `${dir}/spin-${spinId}.jpg`, thumb_path: `${dir}/spin-${spinId}-small.jpg`, bytes: bytes.length, frames: sprite.frames, cols: sprite.columns, cell_px: sprite.cell_px, sort_order: 1, created_by: by, created_at: createdAt });
+      const hd = filesOf.filter((f) => f.role === "hd").sort((a, b) => a.frame - b.frame);
+      if (hd.length) {
+        const hdId = randomUUID();
+        const folder = `${dir}/hd-${hdId}/`;
+        let total = 0;
+        for (let i = 0; i < hd.length; i += 12) {
+          await Promise.all(hd.slice(i, i + 12).map((f) => {
+            const b = demoAsset(f.path);
+            total += b.length;
+            return upload(`${folder}${String(f.frame).padStart(2, "0")}.jpg`, b);
+          }));
+        }
+        media.push({ id: hdId, piece_id: id, shop_id: shopId, type: "spin_hd", part: "main", storage_path: folder, thumb_path: null, bytes: total, frames: hd.length, cell_px: hd[0].cell_px, sort_order: 1, created_by: by, created_at: createdAt });
+      }
     }
-    must(await db.from("piece_media").insert(media), `add pictures for ${p.name}`);
+    must(await db.from("piece_media").insert(media, { defaultToNull: false }), `add pictures for ${p.name}`);
     must(await db.from("events").insert({ shop_id: shopId, user_id: by, name: "piece_added", props: { piece_id: id, has_spin: !!p.spin }, created_at: createdAt }), "log piece");
     out.push(id);
     log(`  ${String(i + 1).padStart(2)}. ${p.karat}K ${p.name}${p.spin ? " (with 360° spin)" : ""}`);
@@ -190,22 +247,68 @@ export async function addPieces(db, shopId, list, { owner, sales = null, ageH = 
 }
 
 /**
+ * The demo shop's team: sample staff accounts with an email address that can never receive mail
+ * (.invalid), so nobody can sign in as them. Made once and reused on every rebuild. Each looks
+ * after a few sections of the catalogue, and photographed those pieces.
+ */
+export const DEMO_STAFF = [
+  { key: "priya", name: "Priya Nair", role: "manager", sections: ["Set", "Necklace"] },
+  { key: "ahmed", name: "Ahmed Rahman", role: "salesperson", sections: ["Chain", "Bracelet"] },
+  { key: "yusuf", name: "Yusuf Haddad", role: "salesperson", sections: ["Ring", "Bangle"] },
+  { key: "sana", name: "Sana Qureshi", role: "salesperson", sections: ["Earrings", "Pendant"] },
+];
+
+async function demoStaffIds(db) {
+  const ids = {};
+  let existing = null;
+  for (const s of DEMO_STAFF) {
+    const email = `${s.key}@demo.takara.invalid`;
+    const made = await db.auth.admin.createUser({ email, email_confirm: true, user_metadata: { demo_staff: true } });
+    let id = made.data?.user?.id;
+    if (!id) {
+      if (!existing) {
+        existing = [];
+        for (let page = 1; page < 50; page++) {
+          const { data, error } = await db.auth.admin.listUsers({ page, perPage: 1000 });
+          if (error) throw new Error(`Failed to find demo staff: ${error.message}`);
+          existing.push(...data.users);
+          if (data.users.length < 1000) break;
+        }
+      }
+      id = existing.find((u) => u.email === email)?.id;
+      if (!id) throw new Error(`Failed to add demo staff ${s.name}: ${made.error?.message ?? "unknown"}`);
+    }
+    must(await db.from("profiles").update({ display_name: s.name }).eq("user_id", id), "name demo staff");
+    ids[s.key] = id;
+  }
+  return ids;
+}
+
+/**
  * Builds the demo shop for `ownerId` (and an optional salesperson). Returns its id, the website
  * address, the Digital tray's link token and the tray codes.
  */
 export async function loadDemoShop(db, { ownerId, ownerPhone, salesId = null, log = () => {} }) {
-  await removeOldShop(db, DEMO_SHOP_NAME, ownerId);
+  await removeDemoShops(db, ownerId);
   const shop = must(
     // The example shop is always open: it never waits for Takara's approval.
-    await db.from("shops").insert({ name: DEMO_SHOP_NAME, sku_prefix: "ANJ", default_making_per_g: 18, vat_enabled: true, created_by: ownerId, status: "active", is_demo: true, status_changed_at: new Date().toISOString() }).select("id").single(),
+    await db.from("shops").insert({ name: DEMO_SHOP_NAME, sku_prefix: "DS", default_making_per_g: 18, vat_enabled: true, created_by: ownerId, status: "active", is_demo: true, status_changed_at: new Date().toISOString() }).select("id").single(),
     "create shop",
   );
   must(await db.from("shop_members").insert({ shop_id: shop.id, user_id: ownerId, role: "owner" }), "add owner");
   if (salesId) must(await db.from("shop_members").insert({ shop_id: shop.id, user_id: salesId, role: "salesperson" }), "add salesperson");
+  const staff = await demoStaffIds(db);
+  must(await db.from("shop_members").insert(DEMO_STAFF.map((s) => ({ shop_id: shop.id, user_id: staff[s.key], role: s.role }))), "add demo staff");
+  must(await db.from("shop_sections").insert(DEMO_STAFF.flatMap((s) => s.sections.map((category) => ({ shop_id: shop.id, category, user_id: staff[s.key] })))), "assign sections");
+  const sectionOf = (category) => DEMO_STAFF.find((s) => s.sections.includes(category));
   must(await db.from("gold_rates").insert(Object.entries(RATES).map(([karat, aed]) => ({ shop_id: shop.id, karat: Number(karat), aed_per_g: aed, set_by: ownerId }))), "set rates");
 
-  const ids = await addPieces(db, shop.id, PIECES, { owner: ownerId, sales: salesId, log });
+  // Each section's person photographed its pieces; the owner added two of them.
+  const staffFor = (p, i) => (i % 5 === 4 ? ownerId : staff[sectionOf(p.category)?.key] ?? ownerId);
+  const ids = await addPieces(db, shop.id, PIECES, { owner: ownerId, sales: salesId, staffFor, log });
   const idOf = (art) => ids[PIECES.findIndex((p) => p.art === art)];
+  // One piece looked after by someone other than its section: the diamond solitaire goes to Priya.
+  must(await db.from("pieces").update({ assigned_to: staff.priya }).eq("id", idOf("ring")), "assign the solitaire");
 
   // A client, and a Digital tray the owner sent her two days ago, which she opened.
   const client = must(
@@ -225,6 +328,27 @@ export async function loadDemoShop(db, { ownerId, ownerPhone, salesId = null, lo
     { shop_id: shop.id, user_id: ownerId, name: "share_created", props: { share_id: share.id, pieces: 4, has_client: true, ai_message: false }, created_at: ago(54) },
     { shop_id: shop.id, user_id: null, name: "share_viewed", props: { share_id: share.id }, created_at: ago(53) },
   ]), "log the demo tray");
+
+  // A second client, who keeps coming back to the tray: 7 opens over 4 days, then a choice this
+  // morning that nobody in the shop has opened yet (it goes to Priya and Sana).
+  const anjali = must(
+    await db.from("clients").insert({ shop_id: shop.id, salesperson_id: ownerId, name: "Anjali Menon", phone: "+971507654321", language: "ml", preferences: "Bridal set for her sister's wedding in March; likes temple designs; budget around AED 45,000." }).select("id").single(),
+    "add second client",
+  );
+  const share2 = must(
+    await db.from("shares").insert({
+      shop_id: shop.id, salesperson_id: ownerId, client_id: anjali.id,
+      piece_ids: [idOf("set"), idOf("necklace"), idOf("earrings"), idOf("bracelet")],
+      created_at: ago(96), expires_at: new Date(Date.now() - 96 * 3600 * 1000 + 14 * 86400 * 1000).toISOString(),
+    }).select("id, public_token").single(),
+    "send the second demo tray",
+  );
+  const opens = [95, 80, 71, 49, 30, 9, 6];
+  must(await db.from("share_views").insert(opens.map((h, i) => ({ share_id: share2.id, visitor_hash: `demo-anjali-${i % 2}`, viewed_at: ago(h) }))), "open the second demo tray");
+  must(await db.from("events").insert([
+    { shop_id: shop.id, user_id: ownerId, name: "share_created", props: { share_id: share2.id, pieces: 4, has_client: true, ai_message: true }, created_at: ago(96) },
+    ...opens.map((h) => ({ shop_id: shop.id, user_id: null, name: "share_viewed", props: { share_id: share2.id }, created_at: ago(h) })),
+  ]), "log the second demo tray");
 
   // The website: a shop window with a few showcase pieces.
   const takenDemo = must(await db.from("shop_sites").select("shop_id").eq("slug", "demo"), "check site address");
@@ -264,6 +388,7 @@ export async function loadDemoShop(db, { ownerId, ownerPhone, salesId = null, lo
     { code: trayCode(), piece_ids: [idOf("signet"), idOf("bangle")], channel: "whatsapp", created_at: ago(52), opened_at: ago(50), share_id: share.id },
     { code: trayCode(), piece_ids: [idOf("bracelet"), idOf("earrings")], channel: "in_store", created_at: ago(26), opened_at: null, share_id: null },
     { code: trayCode(), piece_ids: [idOf("ring")], channel: "whatsapp", created_at: ago(3), opened_at: null, share_id: null },
+    { code: trayCode(), piece_ids: [idOf("set"), idOf("earrings")], channel: "whatsapp", created_at: ago(5), opened_at: null, share_id: share2.id },
   ];
   for (const t of trays) {
     const row = must(await db.from("site_trays").insert({ shop_id: shop.id, ...t, opened_by: t.opened_at ? ownerId : null }).select("id").single(), "add tray");

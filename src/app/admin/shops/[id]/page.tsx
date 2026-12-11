@@ -5,7 +5,7 @@ import { requireUser } from "@/lib/session";
 import { getT } from "@/i18n/server";
 import { formatDubaiDateTime } from "@/lib/format";
 import { shopIssues, type ShopHealth, type ShopStatus } from "@/lib/shop-issues";
-import { issueText, OwnerPhone, StatusBadge, StatusButtons } from "@/components/admin/parts";
+import { issueHref, issueText, OwnerPhone, StatusBadge, StatusButtons } from "@/components/admin/parts";
 import { siteAddress } from "@/lib/site-host";
 import { appOrigin } from "@/lib/site-origin";
 import type { ShopReport } from "@/lib/report";
@@ -13,6 +13,7 @@ import type { MessageKey, Translate } from "@/i18n";
 import { ReportView } from "@/components/report/ReportView";
 import { setModel3dPilot } from "@/app/admin/actions";
 import { AdminForm } from "@/components/admin/AdminForm";
+import { DeleteShop } from "@/components/admin/DeleteShop";
 import { btn } from "@/components/ui";
 import { IconBack } from "@/components/icons";
 
@@ -74,7 +75,12 @@ export default async function AdminShopPage({ params }: { params: Promise<{ id: 
             {s.last_activity && <> · {t("admin.lastActive", { time: formatDubaiDateTime(s.last_activity, locale) })}</>}
           </p>
         </div>
-        {site && <a href={site} target="_blank" rel="noopener" className="caps text-[12px] font-semibold text-gold hover:underline" dir="ltr">{site.replace(/^https?:\/\//, "")}</a>}
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-1">
+          <Link href={`/admin/messages/${s.id}`} className={`caps text-[12px] font-semibold hover:underline ${(s.health.messages_waiting ?? 0) > 0 ? "text-danger" : "text-gold"}`}>
+            {(s.health.messages_waiting ?? 0) > 0 ? t("contact.messagesLinkWaiting", { count: s.health.messages_waiting ?? 0 }) : t("contact.messagesLink")}
+          </Link>
+          {site && <a href={site} target="_blank" rel="noopener" className="caps text-[12px] font-semibold text-gold hover:underline" dir="ltr">{site.replace(/^https?:\/\//, "")}</a>}
+        </div>
       </div>
 
       <div className="grid gap-4 md:grid-cols-2">
@@ -116,6 +122,11 @@ export default async function AdminShopPage({ params }: { params: Promise<{ id: 
             <button className={btn}>{s.model3d_pilot ? t("admin.pilotStop") : t("admin.pilotStart")}</button>
           </AdminForm>
         </section>
+        <section aria-labelledby="delete-h" className="space-y-3 rounded-[2px] border border-danger/40 bg-surface p-4 md:col-span-2">
+          <h2 id="delete-h" className="eyebrow text-danger">{t("admin.deleteTitle")}</h2>
+          <p className="text-sm text-muted">{t("admin.deleteHint")}</p>
+          <DeleteShop id={s.id} name={s.name} />
+        </section>
       </div>
 
       {s.status === "active" && (
@@ -128,7 +139,7 @@ export default async function AdminShopPage({ params }: { params: Promise<{ id: 
               {issues.map((i) => (
                 <li key={i.kind} className="flex items-center gap-3 text-[15px]">
                   <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${i.level >= 3 ? "bg-danger" : i.level === 2 ? "bg-warn" : i.level === 1 ? "bg-gold-line" : "bg-line"}`} />
-                  {issueText(i, t)}
+                  {i.kind === "messages" ? <Link href={issueHref(s.id, i)} className="underline underline-offset-4 hover:text-gold">{issueText(i, t)}</Link> : issueText(i, t)}
                 </li>
               ))}
             </ul>

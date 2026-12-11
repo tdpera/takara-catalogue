@@ -22,7 +22,7 @@ const TABS = [
 ] as const satisfies readonly { href: string; key: MessageKey; Icon: unknown }[];
 const PHONE_TABS = [TABS[0], TABS[1], TABS[2], TABS[4]];
 
-const SHOP_PAGES = ["/shop", "/team", "/website", "/report"];
+const SHOP_PAGES = ["/shop", "/team", "/website", "/report", "/contact"];
 function isActive(href: string, path: string, phone = false) {
   const under = (x: string) => path === x || path.startsWith(x + "/");
   if (href === "/") return path === "/" || path.startsWith("/p/");
@@ -59,8 +59,8 @@ export function NavTabs() {
 
 const HIDE_ON = [/^\/add$/, /^\/p\/[^/]+\/edit$/];
 
-/** Bottom tab bar for phones. */
-export function BottomNav() {
+/** Bottom tab bar for phones. `unread`: Takara's replies not read yet, shown as a dot on Shop. */
+export function BottomNav({ unread = 0 }: { unread?: number }) {
   const { t } = useT();
   const path = usePathname();
   if (HIDE_ON.some((re) => re.test(path))) return null;
@@ -73,8 +73,14 @@ export function BottomNav() {
           aria-current={active ? "page" : undefined}
           className={`caps relative flex min-h-14 flex-col items-center justify-center gap-1 text-[10px] leading-tight font-semibold transition-colors duration-200 ${active ? "nav-mark text-ink" : "text-muted"}`}
         >
-          <tab.Icon size={21} className={`transition-transform duration-300 ${active ? "-translate-y-px stroke-[1.9]" : "stroke-[1.6]"}`} />
+          <span className="relative flex">
+            <tab.Icon size={21} className={`transition-transform duration-300 ${active ? "-translate-y-px stroke-[1.9]" : "stroke-[1.6]"}`} />
+            {tab.href === "/shop" && unread > 0 && (
+              <span aria-hidden="true" className="absolute -end-1 -top-0.5 size-2.5 rounded-full bg-gold ring-2 ring-paper" />
+            )}
+          </span>
           <span className="max-w-full truncate px-0.5">{t(tab.key)}</span>
+          {tab.href === "/shop" && unread > 0 && <span className="sr-only">{t("contact.newReply")}</span>}
         </Link>
       </li>
     );

@@ -11,7 +11,16 @@ import { PriceBreakdown } from "@/components/PriceBreakdown";
 import { AiBadge, Chips } from "@/components/form-bits";
 import { btn, btnPrimary, errorText, hint, input, label } from "@/components/ui";
 import { deletePiece, updatePiece } from "../actions";
+import { setPieceResponsible } from "@/app/team/staff-actions";
 import { IconSparkles } from "@/components/icons";
+
+/** Who looks after the piece, for owners and managers: its own person, or its section's (by category). */
+export type EditStaff = {
+  assignedTo: string | null;
+  options: { id: string; name: string }[];
+  /** Category → name of the person who looks after it. */
+  sections: Partial<Record<Category, string>>;
+};
 
 type Initial = {
   id: string;
@@ -41,11 +50,12 @@ const AI_ERR: Partial<Record<AiFillError, MessageKey>> = {
   auth: "ai.err_auth",
 };
 
-export function EditForm(props: { initial: Initial; shopId: string; canDelete: boolean; rates: RateMap; vatEnabled: boolean; photoUrl: string | null }) {
+export function EditForm(props: { initial: Initial; shopId: string; canDelete: boolean; staff?: EditStaff; rates: RateMap; vatEnabled: boolean; photoUrl: string | null }) {
   const { t } = useT();
   const router = useRouter();
   const i = props.initial;
   const [v, setV] = useState({ ...i });
+  const [assignee, setAssignee] = useState(props.staff?.assignedTo ?? "");
   const [descs, setDescs] = useState<Descriptions>(i.descriptions);
   const [aiLangs, setAiLangs] = useState<Set<string>>(new Set());
   const [ai, setAi] = useState<{ busy: boolean; msg: string | null }>({ busy: false, msg: null });
@@ -80,6 +90,11 @@ export function EditForm(props: { initial: Initial; shopId: string; canDelete: b
     setError(null);
     start(async () => {
       const r = await updatePiece({ ...v, descriptions: descs });
+      // Who looks after it isn't a piece column staff can update: it has its own function.
+      if (r.ok && props.staff && assignee !== (props.staff.assignedTo ?? "")) {
+        const s = await setPieceResponsible(i.id, assignee || null);
+        if (!s.ok) return setError(s.error);
+      }
       if (r.ok) {
         router.push(`/p/${i.id}`);
         router.refresh();
@@ -124,6 +139,20 @@ export function EditForm(props: { initial: Initial; shopId: string; canDelete: b
       </div>
       <Chips name="karat" legend={t("add.karat")} options={KARATS} value={v.karat} onChange={(k) => setV((x) => ({ ...x, karat: k }))} render={(k) => `${k}K`} />
       <Chips name="category" legend={t("add.category")} options={CATEGORIES} value={v.category} onChange={(c) => setV((x) => ({ ...x, category: c }))} render={(c) => t(`categories.${c}`)} />
+      {props.staff && (
+        <div>
+          <label htmlFor="e-responsible" className={label}>{t("staff.responsible")}</label>
+          <select id="e-responsible" className={input} value={assignee} onChange={(e) => setAssignee(e.target.value)} aria-describedby="e-responsible-hint">
+            <option value="">
+              {props.staff.sections[v.category] ? t("staff.sectionDefault", { name: props.staff.sections[v.category]! }) : t("staff.sectionDefaultNone")}
+            </option>
+            {props.staff.options.map((o) => (
+              <option key={o.id} value={o.id}>{o.name}</option>
+            ))}
+          </select>
+          <p id="e-responsible-hint" className={hint}>{t("staff.responsibleHint")}</p>
+        </div>
+      )}
       <div className="grid gap-4 sm:grid-cols-2">
         {num("gross_g", "add.weight")}
         {num("stone_g", "price.stone")}

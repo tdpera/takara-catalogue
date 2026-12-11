@@ -13,6 +13,7 @@ import { AppHeader } from "@/components/AppHeader";
 import { IconBack } from "@/components/icons";
 import { SellButton } from "../SellButton";
 import { orderedPhotos, shownPhoto, type MediaRecord } from "@/lib/media-view";
+import { forLabel, loadStaff, responsibleFor, responsibleMap } from "@/lib/staff";
 
 export const metadata: Metadata = { title: "Tray" };
 
@@ -25,7 +26,7 @@ type PieceRow = {
 export default async function TrayPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!z.uuid().safeParse(id).success) notFound();
-  const { supabase, memberships, current } = await requireShop();
+  const { supabase, user, memberships, current } = await requireShop();
   const { t, locale } = await getT();
   const { data: tray } = await supabase
     .from("site_trays")
@@ -48,7 +49,14 @@ export default async function TrayPage({ params }: { params: Promise<{ id: strin
     const m = orderedPhotos(p.piece_media)[0];
     return m ? shownPhoto(m).thumb : null;
   };
-  const [urls, { rates, vatEnabled }] = await Promise.all([sign(pieces.map(thumbOf)), getShopPricing(tray.shop_id)]);
+  const [urls, { rates, vatEnabled }, staff, responsible] = await Promise.all([
+    sign(pieces.map(thumbOf)),
+    getShopPricing(tray.shop_id),
+    loadStaff(supabase, tray.shop_id),
+    responsibleMap(supabase, tray.shop_id, { pieceIds: tray.piece_ids }),
+  ]);
+  // Who the choice is for (shop-internal): the people responsible for its pieces.
+  const forText = forLabel(responsibleFor(tray.piece_ids, responsible), user.id, staff, t, locale);
 
   return (
     <>
@@ -66,11 +74,17 @@ export default async function TrayPage({ params }: { params: Promise<{ id: strin
             {t("trays.created", { time: formatDubaiDateTime(tray.created_at, locale) })}
             {tray.opened_at && <> · {t("trays.opened", { time: formatDubaiDateTime(tray.opened_at, locale) })}</>}
           </p>
+          {forText && (
+            <p className="mt-3">
+              <span className="inline-block rounded-[2px] border border-gold-line/60 bg-gold-soft px-2.5 py-1 text-[13px] font-medium text-ink">{forText}</span>
+            </p>
+          )}
         </div>
         <ol className="divide-y divide-line border-y border-line">
           {pieces.map((p, i) => {
             const pr = priceOf(p, rates, vatEnabled);
             const thumb = thumbOf(p);
+            const pieceFor = forLabel(responsibleFor([p.id], responsible), user.id, staff, t, locale);
             return (
               <li key={p.id} className="flex items-center gap-3.5 py-3">
                 <span aria-hidden="true" className="num w-5 text-center text-sm text-muted">{i + 1}</span>
@@ -85,6 +99,7 @@ export default async function TrayPage({ params }: { params: Promise<{ id: strin
                   <p className="text-[12px] font-medium tracking-[0.05em] text-muted">
                     <span dir="ltr" className="num">{p.karat}K · {formatGrams(p.gross_g)} · {p.sku}</span> · {t(`categories.${p.category}` as MessageKey)}
                   </p>
+                  {pieceFor && <p className="text-[12px] text-muted">{pieceFor}</p>}
                   {p.status !== "sold" && pr.ok && <p dir="ltr" className="num mt-0.5 text-start text-[14.5px] font-semibold">{formatAED(pr.price.totalWhole)}</p>}
                 </div>
                 {p.status === "sold" ? (

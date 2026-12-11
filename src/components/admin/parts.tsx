@@ -19,6 +19,7 @@ export function StatusBadge({ status, isDemo, t }: { status: ShopStatus; isDemo:
 /** One issue in words, e.g. "Gold rates not updated for 4 days". */
 export function issueText(i: Issue, t: Translate): string {
   switch (i.kind) {
+    case "messages": return t("contact.issue", { count: i.count });
     case "choices": return t("admin.issue_choices", { count: i.count });
     case "ai": return t("admin.issue_ai", { count: i.count });
     case "photos": return t("admin.issue_photos", { count: i.count });
@@ -28,9 +29,14 @@ export function issueText(i: Issue, t: Translate): string {
   }
 }
 
+/** Where an issue is dealt with: messages in the shop's conversation, the rest on the shop's page. */
+export function issueHref(shopId: string, i: Issue): string {
+  return i.kind === "messages" ? `/admin/messages/${shopId}` : `/admin/shops/${shopId}`;
+}
+
 /** Short label for the shops table. */
 export function IssueChip({ i, t }: { i: Issue; t: Translate }) {
-  const label = { choices: "admin.flag_choices", ai: "admin.flag_ai", photos: "admin.flag_photos", rates: "admin.flag_stale", quiet: "admin.flag_quiet", nosite: "admin.flag_nosite" } as const;
+  const label = { messages: "contact.flag", choices: "admin.flag_choices", ai: "admin.flag_ai", photos: "admin.flag_photos", rates: "admin.flag_stale", quiet: "admin.flag_quiet", nosite: "admin.flag_nosite" } as const;
   return (
     <li title={issueText(i, t)} className={`caps rounded-[2px] px-1.5 py-0.5 text-[10px] font-semibold ${i.level === 0 ? "bg-tile text-muted" : "bg-warn-soft text-warn"}`}>
       {t(label[i.kind])}

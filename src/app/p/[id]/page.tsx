@@ -23,6 +23,8 @@ import { siteAddress } from "@/lib/site-host";
 import { appOrigin } from "@/lib/site-origin";
 import { btn, btnPrimary, card } from "@/components/ui";
 import { IconTray } from "@/components/icons";
+import { loadStaff, sectionOwners, staffName } from "@/lib/staff";
+import { ResponsibleSelect } from "@/components/staff/ResponsibleSelect";
 
 export const metadata: Metadata = { title: "Piece" };
 
@@ -36,12 +38,21 @@ export default async function PiecePage({ params }: { params: Promise<{ id: stri
   const role = memberships.find((m) => m.shop_id === shopId)?.role;
   const canEdit = piece.created_by === user.id || role === "owner" || role === "manager";
   const isAdmin = role === "owner" || role === "manager";
-  const [{ rates, vatEnabled }, suggestion, { data: site }, { data: shop }] = await Promise.all([
+  const [{ rates, vatEnabled }, suggestion, { data: site }, { data: shop }, staff, { data: assigned }] = await Promise.all([
     getShopPricing(shopId),
     piece.status === "sold" || piece.status === "reserved" ? suggestSoldVia(supabase, piece.id) : Promise.resolve(null),
     supabase.from("shop_sites").select("slug, published").eq("shop_id", shopId).maybeSingle<{ slug: string; published: boolean }>(),
     supabase.from("shops").select("model3d_pilot").eq("id", shopId).maybeSingle<{ model3d_pilot: boolean }>(),
+    loadStaff(supabase, shopId),
+    supabase.from("pieces").select("assigned_to").eq("id", piece.id).maybeSingle<{ assigned_to: string | null }>(),
   ]);
+  // Who looks after it (shop-internal): its own person, else its section's.
+  const staffById = new Map(staff.map((m) => [m.userId, m]));
+  const nameOf = (id: string) => staffName(staffById.get(id), t) + (id === user.id ? ` (${t("team.you")})` : "");
+  const assignedTo = assigned?.assigned_to && staffById.has(assigned.assigned_to) ? assigned.assigned_to : null;
+  const sectionUser = sectionOwners(staff).get(piece.category) ?? null;
+  const responsibleId = assignedTo ?? sectionUser;
+  const addedBy = piece.created_by && staffById.has(piece.created_by) ? t("staff.addedBy", { name: nameOf(piece.created_by) }) : null;
   const siteUrl = site?.published ? `${siteAddress(site.slug, await appOrigin())}/p/${piece.sku}` : null;
 
   // Staff see each photo as customers will (white when it's ready) and can flip to the original.
@@ -118,6 +129,25 @@ export default async function PiecePage({ params }: { params: Promise<{ id: stri
 
             <section className={card}>
               <StatusControl pieceId={piece.id} status={piece.status} soldVia={piece.sold_via} suggestion={suggestion} />
+            </section>
+
+            <section aria-labelledby="staff-h" className={card}>
+              <h2 id="staff-h" className="sr-only">{t("staff.pieceHeading")}</h2>
+              {isAdmin ? (
+                <ResponsibleSelect
+                  pieceId={piece.id}
+                  value={assignedTo}
+                  sectionName={sectionUser ? nameOf(sectionUser) : null}
+                  options={staff.map((m) => ({ id: m.userId, name: nameOf(m.userId) }))}
+                >
+                  {addedBy && <span className="text-muted">· {addedBy}</span>}
+                </ResponsibleSelect>
+              ) : (
+                <p className="text-[15px]">
+                  {t("staff.responsibleLine", { name: responsibleId ? nameOf(responsibleId) : t("staff.nobody") })}
+                  {addedBy && <span className="text-muted"> · {addedBy}</span>}
+                </p>
+              )}
             </section>
 
             {site && (isAdmin || piece.on_website) && (

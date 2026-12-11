@@ -1,5 +1,8 @@
 "use server";
+import { cookies } from "next/headers";
 import { supabaseServer } from "@/lib/supabase/server";
+import { isDemoPhone } from "@/lib/demo";
+import { SHOP_COOKIE } from "@/lib/session";
 import { formatPhone, toE164 } from "@/lib/phone";
 import type { MessageKey } from "@/i18n";
 
@@ -34,5 +37,7 @@ export async function verifyCode(phone: string, code: string): Promise<VerifyRes
   if (error) return { error: errorKey(error, "verify") };
   // Join any shop that invited this number.
   await supabase.rpc("accept_invites");
+  // The shared demo number always starts on the demo shop (lib/session.ts), whoever used it last.
+  if (isDemoPhone(phone)) (await cookies()).delete(SHOP_COOKIE);
   return { ok: true };
 }

@@ -123,7 +123,7 @@ if (local) {
   console.log(`\nShop waiting for approval: "${PENDING_NAME}" (050 000 0004, code 123456)`);
 }
 
-console.log(`\nDemo shop "${DEMO_SHOP_NAME}" is ready: ${PIECES.length} pieces, today's rates (24K AED ${RATES[24]}), a client, a Digital tray sent to her, a website and 3 customer trays.`);
+console.log(`\nDemo shop "${DEMO_SHOP_NAME}" is ready: ${PIECES.length} pieces, today's rates (24K AED ${RATES[24]}), a team of 4 with their sections, 2 clients with Digital trays (Anjali opened hers 7 times), a website and 4 customer trays.`);
 console.log(`Owner:       ${OWNER_PHONE}${local && OWNER_PHONE === "+971500000001" ? "  (sign in with 050 000 0001, code 123456)" : ""}`);
 if (SALES_PHONE) console.log(`Salesperson: ${SALES_PHONE}${local && SALES_PHONE === "+971500000002" ? "  (050 000 0002, code 123456)" : ""}`);
 console.log(`Sent tray:   ${SITE}/s/${demo.token}`);

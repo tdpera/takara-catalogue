@@ -5,9 +5,10 @@ import { requireShop } from "@/lib/session";
 import { getT } from "@/i18n/server";
 import { formatDubaiDateTime } from "@/lib/format";
 import { AppHeader } from "@/components/AppHeader";
-import { btnPrimary, input } from "@/components/ui";
+import { btnPrimary, chip, chipOn, input } from "@/components/ui";
 import { IconChat, IconChevron, IconTray, IconUsers } from "@/components/icons";
 import { loadSentTrays } from "@/lib/sent-trays";
+import { forLabel, loadStaff, responsibleFor, responsibleMap } from "@/lib/staff";
 import { SharesList } from "@/app/shares/SharesList";
 
 export const metadata: Metadata = { title: "Trays" };
@@ -20,10 +21,13 @@ type TrayRow = { id: string; code: string; piece_ids: string[]; channel: "whatsa
  * from the website's showcase), shown in the shop as a code or QR, or sent on WhatsApp. Typing or
  * scanning the code here opens it and records the visit.
  */
-export default async function TraysPage({ searchParams }: { searchParams: Promise<{ code?: string }> }) {
-  const { supabase, memberships, current } = await requireShop();
+export default async function TraysPage({ searchParams }: { searchParams: Promise<{ code?: string; for?: string }> }) {
+  const { supabase, user, memberships, current } = await requireShop();
   const { t, locale } = await getT();
-  const raw = (await searchParams).code;
+  const sp = await searchParams;
+  const raw = sp.code;
+  // "For you": only the choices with at least one piece the viewer looks after.
+  const forMe = sp.for === "me";
   const code = typeof raw === "string" ? raw.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12) : "";
   let notFound = false;
   if (code) {
@@ -38,10 +42,18 @@ export default async function TraysPage({ searchParams }: { searchParams: Promis
   ]);
   const sentTo = new Map(sent.map((s) => [s.id, s.client]));
   const ids = [...new Set((trays ?? []).flatMap((x) => x.piece_ids))];
-  const { data: sold } = ids.length
-    ? await supabase.from("pieces").select("id").in("id", ids).eq("status", "sold").returns<{ id: string }[]>()
-    : { data: [] as { id: string }[] };
+  const [{ data: sold }, staff, responsible] = await Promise.all([
+    ids.length
+      ? supabase.from("pieces").select("id").in("id", ids).eq("status", "sold").returns<{ id: string }[]>()
+      : Promise.resolve({ data: [] as { id: string }[] }),
+    loadStaff(supabase, current.shop_id),
+    responsibleMap(supabase, current.shop_id, { pieceIds: ids }),
+  ]);
   const soldIds = new Set((sold ?? []).map((s) => s.id));
+  // Who each choice is for: the people responsible for its pieces (shop-internal).
+  const forWhom = new Map((trays ?? []).map((x) => [x.id, responsibleFor(x.piece_ids, responsible)]));
+  const shown = forMe ? (trays ?? []).filter((x) => forWhom.get(x.id)?.includes(user.id)) : (trays ?? []);
+  const filterLink = (on: boolean) => (on ? `${chip} ${chipOn}` : chip);
 
   return (
     <>
@@ -73,14 +85,21 @@ export default async function TraysPage({ searchParams }: { searchParams: Promis
         {notFound && <p id="tray-err" role="alert" className="text-sm font-medium text-danger">{t("trays.notFound", { code })}</p>}
 
         <section aria-labelledby="in-h">
-          <h2 id="in-h" className="eyebrow mb-2">{t("trays.choices")}</h2>
-          {(trays ?? []).length === 0 ? (
-            <p className="border-y border-line py-4 text-sm text-muted">{t("trays.noChoices")}</p>
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+            <h2 id="in-h" className="eyebrow">{t("trays.choices")}</h2>
+            <nav aria-label={t("staff.filterLabel")} className="flex gap-2">
+              <Link href="/trays" className={filterLink(!forMe)} aria-current={!forMe ? "page" : undefined}>{t("staff.filterAll")}</Link>
+              <Link href="/trays?for=me" className={filterLink(forMe)} aria-current={forMe ? "page" : undefined}>{t("staff.forYou")}</Link>
+            </nav>
+          </div>
+          {shown.length === 0 ? (
+            <p className="border-y border-line py-4 text-sm text-muted">{t(forMe ? "staff.noneForYou" : "trays.noChoices")}</p>
           ) : (
             <ul className="divide-y divide-line border-y border-line">
-              {(trays ?? []).map((x) => {
+              {shown.map((x) => {
                 const soldN = x.piece_ids.filter((id) => soldIds.has(id)).length;
                 const replyTo = x.share_id ? sentTo.get(x.share_id) : undefined;
+                const forText = forLabel(forWhom.get(x.id) ?? [], user.id, staff, t, locale);
                 return (
                   <li key={x.id}>
                     <Link href={`/trays/${x.id}`} className="flex min-h-16 items-center gap-4 py-3 hover:bg-surface">
@@ -92,6 +111,9 @@ export default async function TraysPage({ searchParams }: { searchParams: Promis
                         <span className="block text-sm text-muted">
                           {x.share_id ? (replyTo ? t("trays.replyFrom", { name: replyTo }) : t("trays.replyToSent")) : t("trays.fromWebsite")} · {t(x.channel === "whatsapp" ? "trays.viaWhatsApp" : "trays.viaShop")} · {t("trays.pieces", { count: x.piece_ids.length })} · {formatDubaiDateTime(x.created_at, locale)}
                         </span>
+                        {forText && (
+                          <span className="mt-1 inline-block rounded-[2px] border border-gold-line/60 bg-gold-soft px-2 py-0.5 text-[12px] font-medium text-ink">{forText}</span>
+                        )}
                       </span>
                       <span className="flex shrink-0 flex-col items-end gap-1">
                         {soldN > 0 && <span className="caps rounded-[2px] bg-ink px-2 py-0.5 text-[10px] font-semibold text-paper">{t("trays.soldN", { count: soldN })}</span>}

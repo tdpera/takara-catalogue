@@ -8,8 +8,9 @@ import { getT } from "@/i18n/server";
 import { AppHeader } from "@/components/AppHeader";
 import { btnLink } from "@/components/ui";
 import { IconBack } from "@/components/icons";
-import { EditForm } from "./EditForm";
+import { EditForm, type EditStaff } from "./EditForm";
 import { EditMedia } from "./EditMedia";
+import { loadStaff, sectionOwners, staffName } from "@/lib/staff";
 
 export const metadata: Metadata = { title: "Edit piece" };
 
@@ -17,14 +18,29 @@ const str = (v: number | null | undefined) => (v === null || v === undefined || 
 
 export default async function EditPiecePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const { user, memberships, current } = await requireShop();
+  const { supabase, user, memberships, current } = await requireShop();
   const { t } = await getT();
   const piece = await getPiece(id);
   if (!piece) notFound();
   const role = memberships.find((m) => m.shop_id === piece.shop_id)?.role;
   const isAdmin = role === "owner" || role === "manager";
   const canEdit = isAdmin || piece.created_by === user.id;
-  const { rates, vatEnabled } = await getShopPricing(piece.shop_id);
+  const [{ rates, vatEnabled }, staff, { data: assigned }] = await Promise.all([
+    getShopPricing(piece.shop_id),
+    isAdmin ? loadStaff(supabase, piece.shop_id) : Promise.resolve(null),
+    isAdmin
+      ? supabase.from("pieces").select("assigned_to").eq("id", piece.id).maybeSingle<{ assigned_to: string | null }>()
+      : Promise.resolve({ data: null }),
+  ]);
+  // Owners and managers choose who looks after the piece (saved through its own database function).
+  const nameOf = (id: string) => staffName(staff?.find((m) => m.userId === id), t) + (id === user.id ? ` (${t("team.you")})` : "");
+  const editStaff: EditStaff | undefined = staff
+    ? {
+        assignedTo: assigned?.assigned_to && staff.some((m) => m.userId === assigned.assigned_to) ? assigned.assigned_to : null,
+        options: staff.map((m) => ({ id: m.userId, name: nameOf(m.userId) })),
+        sections: Object.fromEntries([...sectionOwners(staff)].map(([c, uid]) => [c, nameOf(uid)])),
+      }
+    : undefined;
 
   return (
     <>
@@ -41,6 +57,7 @@ export default async function EditPiecePage({ params }: { params: Promise<{ id: 
           <EditForm
             shopId={piece.shop_id}
             canDelete={isAdmin}
+            staff={editStaff}
             rates={rates}
             vatEnabled={vatEnabled}
             photoUrl={piece.photo?.full ?? null}

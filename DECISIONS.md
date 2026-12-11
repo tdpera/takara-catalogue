@@ -764,3 +764,52 @@ pilot on a few pieces.
 - **Not yet checked with the real services**: the keys aren't set. After they are: run
   `/admin/white-test` on 3 photos, make one HD 360° on white and check its cost on `/admin`, and
   start one 3D pilot job and open it on a phone.
+
+## 29. Pitch feedback: realistic demo, staff responsibility, Contact Takara, client interest
+- **Demo pictures are now photo-quality renders** of the same 10 fictional pieces (three.js in
+  headless Chromium, `scripts/demo-photos/`), replacing §18's drawings with the "DEMO" badge.
+  They're rendered once and committed; the demo loader uploads them like real photos, with white
+  versions already made, clasp and hallmark close-ups, and HD 360° frames for the two spins. What
+  keeps them from passing as real stock: they only ever appear in Takara's sample shop, now named
+  **Demo Store**, and its website and tray pages say "Sample shop by Takara" at the bottom.
+  Rebuilding finds the old demo shop by its `is_demo` flag, whatever it was called.
+- **The demo number always opens the demo shop** when no shop was chosen (and signing in with it
+  clears the last choice), because other shops can end up on the shared demo account.
+- **Deleting a shop** is for Takara admins only, on the shop's admin page, after typing its exact
+  name: the database deletes the shop and everything that belongs to it, then the server removes
+  its files with the service role. There's no undo.
+- **Sign out** is in the account menu at the end of the header (with Contact Takara), not only at
+  the bottom of the Shop page, so a pitch can always go back to the sign-in screen.
+- **Who looks after what.** Owners and managers make a team member responsible for a section (a
+  category: one person each) or for a single piece; a piece's own choice wins over its section.
+  Changes go through database functions only (`pieces.assigned_to` can't be written directly,
+  and a trigger checks the person is in the shop). Removing someone clears what they looked
+  after. Each person has a page (`/team/<id>`): sections, pieces, what they photographed and the
+  customers' choices for them. Customers' choices on Trays say who they're for ("For Priya",
+  "For you", with a "For you" filter). This stays inside the shop: customers never see staff
+  names.
+- **Contact Takara** (`/contact`) is one message thread per shop with the Takara team (topics:
+  website change, something isn't working, question, other), answered by people from
+  `/admin/messages`; there's no AI. Shops waiting for approval or paused can write too. Unread
+  answers show on the account menu and the Shop tab; waiting messages are a "Needs attention"
+  item for Takara (also for pending and paused shops). Pages refresh every 20 s while open (no
+  realtime), and a shop can send 30 messages an hour. Takara admins can read staff names so the
+  thread shows who wrote.
+- **Client interest.** Each client has a page (`/clients/<id>`): trays sent, every time they
+  opened a link, and the pieces they chose, each linking to that choice. The client list shows
+  "Opened N times · 1 enquiry". Built from the existing link-open tracking; still private to the
+  salesperson who added the client.
+- **Demo data.** Four sample staff with email addresses that can't receive mail
+  (`…@demo.takara.invalid`), so nobody can sign in as them; each looks after two sections and
+  photographed those pieces. A second client, Anjali Menon (Malayalam), opened her tray 7 times
+  over 4 days and chose two pieces this morning that nobody has opened yet.
+- **Updates.** `update-staff-contact.sql` brings a database from the detail-photos version to this
+  one (`schema_version` 2026121101); `update-detail-photos.sql` now brings older ones all the way.
+- **Fixed along the way:** a selected chip (`chipOn`) showed light text on a light background,
+  because the chip's own background won in the CSS; it now always wins. The account button
+  shows a person icon when the user has no name (not the phone number's "initials").
+- **Measured:** 174 unit, 112 database and 347 browser checks pass (two new suites: `staff` and
+  `contact`; the `site` suite now also covers Demo Store, the "Sample shop" line, Anjali's
+  client page and signing out from the header). Accessibility scan (axe) of the new screens and
+  the account menu, in English/light and Arabic/dark: no violations. The demo pictures are 204
+  files, 11.4 MB, rendered in about 13 minutes (`node scripts/demo-photos/render.mjs`).

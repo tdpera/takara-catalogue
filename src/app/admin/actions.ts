@@ -1,7 +1,11 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/session";
+import { demoDb } from "@/lib/supabase/admin";
+import { removeShopFiles } from "../../../scripts/demo-shop.mjs";
+import type { MessageKey } from "@/i18n";
 
 const input = z.object({ shop: z.uuid(), status: z.enum(["active", "suspended"]) });
 
@@ -46,4 +50,26 @@ export async function setServices(form: FormData): Promise<void> {
   const { error } = await supabase.rpc("admin_set_settings", { p_white_provider: white, p_model3d_service: parsed.data.model3d ?? cur?.model3d_service ?? null });
   if (error) throw error;
   revalidatePath("/admin/white-test");
+}
+
+const deleteInput = z.object({ shop: z.uuid(), name: z.string().trim().min(1).max(120) });
+
+/**
+ * Deletes a shop for good: its pieces, photos, trays, clients and website. The database checks the
+ * caller is a Takara admin and that the typed name matches; only then are its files removed (with
+ * the service role, as the files belong to nobody once the shop is gone).
+ */
+export async function deleteShop(_prev: { error?: MessageKey } | null, form: FormData): Promise<{ error?: MessageKey } | null> {
+  const parsed = deleteInput.safeParse({ shop: form.get("shop"), name: form.get("name") });
+  if (!parsed.success) return { error: "admin.deleteMismatch" };
+  const { supabase } = await requireUser();
+  const { error } = await supabase.rpc("admin_delete_shop", { p_shop: parsed.data.shop, p_confirm_name: parsed.data.name });
+  if (error) return { error: /name_mismatch/.test(error.message) ? "admin.deleteMismatch" : "common.error" };
+  try {
+    await removeShopFiles(demoDb(), parsed.data.shop);
+  } catch (e) {
+    console.error("[delete shop files]", e instanceof Error ? e.message : e);
+  }
+  revalidatePath("/admin");
+  redirect("/admin");
 }

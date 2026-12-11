@@ -36,7 +36,7 @@ type RawSite = {
   about: Partial<Record<Locale, string>>; updated_at: string; rates: Rate[]; categories: Partial<Record<Category, number>>; total: number;
 };
 
-export type Site = Omit<RawSite, "rates" | "shop_id" | "logo"> & { logo: string | null; rates: ReturnType<typeof toRateMap>; rateRows: Rate[] };
+export type Site = Omit<RawSite, "rates" | "shop_id" | "logo"> & { logo: string | null; rates: ReturnType<typeof toRateMap>; rateRows: Rate[]; demo: boolean };
 export type SiteSpin = { src: string; small: string | null; frames: number; cols: number };
 export type SiteCard = {
   id: string; sku: string; name: string; category: Category; karat: Karat; gross_g: number;
@@ -67,9 +67,10 @@ export const getSite = cache(async (slug: string): Promise<Site | null> => {
   if (!isValidSlug(slug)) return null;
   const raw = await siteDb().rpc<RawSite>("get_site", { p_slug: slug });
   if (!raw) return null;
-  const { rates, shop_id: _shop, logo, ...rest } = raw;
-  void _shop;
-  return { ...rest, logo: siteImg(slug, logo), rates: toRateMap(rates), rateRows: rates };
+  const { rates, shop_id, logo, ...rest } = raw;
+  // Takara's sample shop says so at the bottom of its pages (DECISIONS §29).
+  const demo = (await siteDb().isDemoShop(shop_id)) === true;
+  return { ...rest, logo: siteImg(slug, logo), rates: toRateMap(rates), rateRows: rates, demo };
 });
 
 function toCard(slug: string, site: Site, p: RawPiece, now: Date): SiteCard {

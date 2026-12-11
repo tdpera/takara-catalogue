@@ -46,7 +46,7 @@ const html = async (p, url) => { await go(p, url); return p.content(); };
   const views0 = Number(sql(`select count(*) from site_views where shop_id='${shop}'`));
   await go(c, site + '/');
   check('a real visit is counted', await until(() => Number(sql(`select count(*) from site_views where shop_id='${shop}'`)) > views0));
-  check('website home shows the shop', await visible(c.getByRole('heading', { name: 'Al Noor Jewellers (demo)' })));
+  check('website home shows the shop', await visible(c.getByRole('heading', { name: 'Demo Store' })));
   check("no Takara launch film on a shop's website", (await c.locator('.splash').count()) === 0);
   await shot(c, 'site-home', true);
   check('the website shows only the showcase, never the whole catalogue', (await c.locator('#showcase ul > li').count()) === 5 && !(await c.locator('main').innerText()).includes('Box link chain'));
@@ -54,43 +54,43 @@ const html = async (p, url) => { await go(p, url); return p.content(); };
   check('"Ask for a tray" opens WhatsApp to the shop with the request written', askHref.startsWith('https://wa.me/971500000001') && /send me a tray/.test(decodeURIComponent(askHref)));
   await go(c, site + '/collection');
   check('the old collection address goes to the showcase', c.url().endsWith('/#showcase'));
-  await go(c, site + '/p/ANJ-0003');
+  await go(c, site + '/p/DS-0003');
   check("a piece that isn't in the showcase has no page", await visible(c.getByText("This piece isn't on the website.")));
 
-  for (const u of ['/', '/p/ANJ-0002', '/visit']) {
+  for (const u of ['/', '/p/DS-0002', '/visit']) {
     const h = await html(c, site + u);
     check(`no making charges or extras in ${u}`, !/making|extras_aed|stone_g/.test(h));
   }
 
   // Price on the website = price in the app.
-  await go(c, site + '/p/ANJ-0002');
+  await go(c, site + '/p/DS-0002');
   const sitePrice = (await c.locator('main [data-price]').first().innerText()).trim();
-  check('piece page: price, code and description', /^AED [\d,]+$/.test(sitePrice) && await visible(c.getByText('ANJ-0002').first()) && await visible(c.getByText('About this piece')));
+  check('piece page: price, code and description', /^AED [\d,]+$/.test(sitePrice) && await visible(c.getByText('DS-0002').first()) && await visible(c.getByText('About this piece')));
   await shot(c, 'site-piece', true);
 
   // Price modes and stale rates.
   sql("update shop_sites set price_mode='from' where slug='demo'");
-  await go(c, site + '/p/ANJ-0002');
+  await go(c, site + '/p/DS-0002');
   check('"from" mode shows only a starting price', /^From AED [\d,]+$/.test((await c.locator('main [data-price]').first().innerText()).trim()));
   sql("update shop_sites set price_mode='ask' where slug='demo'");
-  await go(c, site + '/p/ANJ-0002');
+  await go(c, site + '/p/DS-0002');
   check('"ask" mode shows no price', (await c.locator('main [data-price]').first().innerText()).trim() === 'Ask for price' && !/AED \d/.test(await c.locator('main').innerText()));
   sql("update shop_sites set price_mode='live' where slug='demo'");
   sql(`update gold_rates set set_at = set_at - interval '5 days' where shop_id='${shop}'`);
-  await go(c, site + '/p/ANJ-0002');
+  await go(c, site + '/p/DS-0002');
   check('rates older than 3 days: price hidden', (await c.locator('main [data-price]').first().innerText()).trim() === "Ask for today's price");
   sql(`update gold_rates set set_at = set_at + interval '5 days' where shop_id='${shop}'`);
 
   // A piece taken off the showcase disappears, and so do its images.
-  const photo = sql(`select storage_path from piece_media where piece_id='${pid('ANJ-0005')}' and type='photo'`);
+  const photo = sql(`select storage_path from piece_media where piece_id='${pid('DS-0005')}' and type='photo'`);
   const imgOk = await c.request.get(`${app}/site-img/demo/${photo}`);
   check('website images are served, cached', imgOk.status() === 200 && /max-age/.test(imgOk.headers()['cache-control'] ?? ''));
-  const chainPhoto = sql(`select storage_path from piece_media where piece_id='${pid('ANJ-0003')}' and type='photo'`);
+  const chainPhoto = sql(`select storage_path from piece_media where piece_id='${pid('DS-0003')}' and type='photo'`);
   check("images of pieces outside the showcase aren't served", (await c.request.get(`${app}/site-img/demo/${chainPhoto}`)).status() === 404);
-  sql(`update pieces set on_website=false where id='${pid('ANJ-0005')}'`);
+  sql(`update pieces set on_website=false where id='${pid('DS-0005')}'`);
   await go(c, site + '/');
   check('a piece taken off the showcase is not listed', !(await c.locator('main').innerText()).includes('Floral jhumka earrings'));
-  await go(c, site + '/p/ANJ-0005');
+  await go(c, site + '/p/DS-0005');
   check('and has no page', await visible(c.getByText("This piece isn't on the website.")));
   check("a hidden piece's image isn't served", (await c.request.get(`${app}/site-img/demo/${photo}?x=1`)).status() === 404);
   for (const bad of ['x/..%2F..%2Fetc%2Fpasswd', 'abc.png', `${shop}/logo-x.png`]) {
@@ -118,13 +118,13 @@ const html = async (p, url) => { await go(p, url); return p.content(); };
   await c.getByRole('button', { name: 'Send on WhatsApp' }).click();
   await until(() => wa !== null);
   const text = wa ? new URL(wa).searchParams.get('text') : '';
-  check('WhatsApp opens with the tray written out (the customer presses send)', wa?.startsWith('https://wa.me/971500000001') && text.includes(code) && /ANJ-\d{4}/.test(text), text.replace(/\n/g, ' / '));
+  check('WhatsApp opens with the tray written out (the customer presses send)', wa?.startsWith('https://wa.me/971500000001') && text.includes(code) && /DS-\d{4}/.test(text), text.replace(/\n/g, ' / '));
   await go(c, site + '/t/' + code);
   check("the tray's own page shows the code and pieces", await visible(c.getByRole('heading', { name: code })) && (await c.locator('main ol > li').count()) === 2);
 
   // Path address, language, unknown shop.
   await go(c, app + '/site/demo');
-  check('also served at /site/<slug>', await visible(c.getByRole('heading', { name: 'Al Noor Jewellers (demo)' })));
+  check('also served at /site/<slug>', await visible(c.getByRole('heading', { name: 'Demo Store' })));
   await go(c, site + '/?lang=ar');
   check('Arabic, right to left, remembered', (await c.evaluate(() => document.documentElement.dir)) === 'rtl' && (await (await go(c, site + '/visit'), c.evaluate(() => document.documentElement.lang))) === 'ar');
   await shot(c, 'site-ar');
@@ -152,16 +152,16 @@ const html = async (p, url) => { await go(p, url); return p.content(); };
   await go(o, app + '/trays?code=ZZZZZZ');
   check('a wrong code says so', await visible(o.getByText('No tray with the code ZZZZZZ')));
 
-  await go(o, app + '/p/' + pid('ANJ-0003'));
+  await go(o, app + '/p/' + pid('DS-0003'));
   await o.getByRole('radio', { name: 'Sold', exact: true }).evaluate((el) => el.click());
   await o.getByRole('checkbox', { name: /Walk-in/ }).evaluate((el) => el.click());
-  check('"How did they find it?" right after Sold is saved', await until(() => sql(`select sold_via from pieces where id='${pid('ANJ-0003')}'`) === 'walk_in'));
-  check('the sale records today\'s price', Number(sql(`select sold_value_aed from pieces where id='${pid('ANJ-0003')}'`)) > 0);
+  check('"How did they find it?" right after Sold is saved', await until(() => sql(`select sold_via from pieces where id='${pid('DS-0003')}'`) === 'walk_in'));
+  check('the sale records today\'s price', Number(sql(`select sold_value_aed from pieces where id='${pid('DS-0003')}'`)) > 0);
   await shot(o, 'app-sold-how', true);
   await o.getByRole('radio', { name: 'In stock', exact: true }).evaluate((el) => el.click());
-  check('un-selling clears how and when', await until(() => sql(`select coalesce(sold_via,'-')||coalesce(sold_at::text,'-') from pieces where id='${pid('ANJ-0003')}'`) === '--'));
+  check('un-selling clears how and when', await until(() => sql(`select coalesce(sold_via,'-')||coalesce(sold_at::text,'-') from pieces where id='${pid('DS-0003')}'`) === '--'));
   await o.getByRole('switch', { name: 'In the website showcase' }).evaluate((el) => el.click());
-  check('add a piece to the showcase from its page', await until(() => sql(`select on_website from pieces where id='${pid('ANJ-0003')}'`) === 't'));
+  check('add a piece to the showcase from its page', await until(() => sql(`select on_website from pieces where id='${pid('DS-0003')}'`) === 't'));
 
   await go(o, app + '/website');
   await o.getByLabel('Opening hours').fill('Daily 10:00–22:00');
@@ -183,9 +183,9 @@ const html = async (p, url) => { await go(p, url); return p.content(); };
   await go(o, app + '/admin');
   await o.getByRole('heading', { name: 'Shops' }).waitFor({ timeout: 15000 });
   const adm = await o.locator('main').innerText();
-  check('Takara dashboard lists every shop with flags', adm.includes('Al Noor Jewellers (demo)') && adm.includes('Gold Line Jewellery (demo)') && /no website/i.test(adm) && /rates not updated/i.test(adm));
+  check('Takara dashboard lists every shop with flags', adm.includes('Demo Store') && adm.includes('Gold Line Jewellery (demo)') && /no website/i.test(adm) && /rates not updated/i.test(adm));
   await shot(o, 'admin', true);
-  await o.getByRole('link', { name: 'Al Noor Jewellers (demo)' }).click();
+  await o.getByRole('link', { name: 'Demo Store' }).click();
   await o.waitForURL(/\/admin\/shops\//); await o.getByRole('heading', { name: 'Recent activity' }).waitFor({ timeout: 15000 });
   const detail = await o.content();
   check("shop detail: activity in plain words", detail.includes(`Staff opened tray ${code}`));
@@ -207,7 +207,7 @@ const html = async (p, url) => { await go(p, url); return p.content(); };
   await login(nw, '050 000 0004');
   check('a shop waiting for approval sees the waiting screen, not the app', await visible(nw.getByRole('heading', { name: 'Pearl Souq Jewellers is waiting for approval' })) && new URL(nw.url()).pathname === '/welcome');
   await go(nw, app + '/');
-  check('and the catalogue sends them back to it', new URL(nw.url()).pathname === '/welcome' && !(await nw.content()).includes('Al Noor'));
+  check('and the catalogue sends them back to it', new URL(nw.url()).pathname === '/welcome' && !(await nw.content()).includes('Demo Store'));
   await shot(nw, 'waiting', true);
   await waitList.getByRole('button', { name: 'Approve Pearl Souq Jewellers' }).click();
   check('Approve opens the shop', await until(() => sql("select status from shops where name='Pearl Souq Jewellers'") === 'active'));
@@ -254,14 +254,32 @@ const html = async (p, url) => { await go(p, url); return p.content(); };
   await go(o, app + '/shop');
   await o.getByRole('button', { name: 'Rebuild the demo shop' }).click();
   await o.waitForURL(app + '/', { timeout: 90000 });
-  check('the demo account rebuilds the demo shop in one tap', await until(() => sql("select count(*) from pieces p join shops s on s.id = p.shop_id where s.name = 'Al Noor Jewellers (demo)'") === '10', 60000)
-    && sql("select count(*) from shops where name = 'Al Noor Jewellers (demo)'") === '1' && sql("select count(*) from shop_sites where published") === '1');
-  check('the rebuilt demo shop is open straight away, marked as the demo', sql("select status || ' ' || is_demo from shops where name = 'Al Noor Jewellers (demo)'") === 'active true');
+  check('the demo account rebuilds the demo shop in one tap', await until(() => sql("select count(*) from pieces p join shops s on s.id = p.shop_id where s.name = 'Demo Store'") === '10', 60000)
+    && sql("select count(*) from shops where name = 'Demo Store'") === '1' && sql("select count(*) from shop_sites where published") === '1');
+  check('the rebuilt demo shop is open straight away, marked as the demo', sql("select status || ' ' || is_demo from shops where name = 'Demo Store'") === 'active true');
   await go(c, app + '/site/demo');
-  check('its example website still works', await visible(c.getByRole('heading', { name: 'Al Noor Jewellers (demo)' })));
-  const demoToken = sql("select public_token from shares s join shops sh on sh.id = s.shop_id where sh.name = 'Al Noor Jewellers (demo)' limit 1");
+  check('its example website still works', await visible(c.getByRole('heading', { name: 'Demo Store' })));
+  const demoToken = sql("select public_token from shares s join shops sh on sh.id = s.shop_id where sh.name = 'Demo Store' limit 1");
   await go(c, app + '/s/' + demoToken + '?lang=en');
-  check('and so does its Digital tray link', await visible(c.getByText('Al Noor Jewellers (demo)').first()) && (await c.locator('main ul > li h2:not(dialog h2)').count()) === 4);
+  check('and so does its Digital tray link', await visible(c.getByText('Demo Store').first()) && (await c.locator('main ul > li h2:not(dialog h2)').count()) === 4);
+  check('the demo tray page says it is a sample shop', await visible(c.getByText('Sample shop by Takara')));
+
+  // The demo's team and its second client, Anjali, who opened her tray 7 times and chose 2 pieces.
+  check('the demo shop has a team of sample staff', sql("select count(*) from shop_members m join shops s on s.id = m.shop_id where s.name = 'Demo Store'") === '5');
+  await go(o, app + '/clients');
+  const anjali = o.locator('li', { hasText: 'Anjali Menon' });
+  check('client list: Anjali opened her tray 7 times and has an enquiry', await visible(anjali.getByText('Opened 7 times')) && await visible(anjali.getByText('1 enquiry')));
+  await anjali.getByRole('link', { name: 'Anjali Menon' }).click();
+  await o.waitForURL(/\/clients\/[0-9a-f-]{36}$/);
+  check("client page: interest, every open and the new enquiry", await visible(o.getByRole('heading', { name: 'Anjali Menon', level: 1 }))
+    && (await o.getByText('Opened your tray').count()) === 7 && await visible(o.getByText('Chose 2 pieces from your tray')) && await visible(o.getByRole('link', { name: 'See their choice' })));
+  await o.screenshot({ path: OUT + '/client-page.png', fullPage: true });
+
+  // Sign out from the header, then the demo number lands on the demo shop again.
+  await go(o, app + '/');
+  await o.getByRole('button', { name: 'Account' }).click();
+  await o.getByRole('button', { name: 'Sign out' }).click();
+  check('sign out from the header menu goes back to the sign-in page', await until(() => new URL(o.url()).pathname === '/login'));
 
   check('no page errors', errors.length === 0, errors.join(' | '));
   await browser.close();

@@ -159,6 +159,7 @@ export function SiteFooter({ site, base, locale, t }: { site: Site; base: string
         </nav>
       </div>
       <p className="border-t border-line px-4 py-4 text-center text-[13px] text-muted">{t("site.pricesNote")}</p>
+      {site.demo && <p className="pb-2 text-center text-[12px] text-muted">{t("nav.sampleShop")}</p>}
       <p className="wordmark flex items-center justify-center gap-2 pb-6 text-[10px] font-semibold text-muted">
         <Logo size={14} /> {t("site.poweredBy")}
       </p>

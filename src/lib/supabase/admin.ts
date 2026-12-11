@@ -1,11 +1,13 @@
 import "server-only";
 /**
- * Service-role client. Used for exactly three things:
+ * Service-role client. Used for exactly these things:
  * - Digital trays (share links) and shop websites, for visitors with no login: calling the
  *   functions only the server may call because they return making charges for pricing
  *   (get_share, create_tray_from_share, get_site, list_site_pieces, create_tray...), signing the
  *   images get_share returned, and reading the images site_media_bucket allows;
- * - loading the demo shop for the demo account (lib/demo.ts), which writes demo rows and files.
+ * - telling whether a website or tray belongs to Takara's sample shop (isDemoShop);
+ * - loading the demo shop for the demo account (lib/demo.ts), which writes demo rows and files;
+ * - removing a deleted shop's files, after the database has deleted the shop (admin only).
  * Never use this for anything else.
  */
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
@@ -43,6 +45,16 @@ export function siteDb() {
       const { data, error } = await client().rpc(fn, args);
       if (error) throw error;
       return (data as T | null) ?? null;
+    },
+    /** Whether a shop is Takara's sample shop (its public pages say so). */
+    async isDemoShop(shopId: string | null | undefined): Promise<boolean> {
+      if (!shopId) return false;
+      const { data } = await client().from("shops").select("is_demo").eq("id", shopId).maybeSingle();
+      return data?.is_demo === true;
+    },
+    async isDemoShare(token: string): Promise<boolean> {
+      const { data } = await client().from("shares").select("shops!inner(is_demo)").eq("public_token", token).maybeSingle();
+      return (data as { shops?: { is_demo?: boolean } } | null)?.shops?.is_demo === true;
     },
     async download(bucket: "media" | "branding", path: string): Promise<Blob | null> {
       const { data, error } = await client().storage.from(bucket).download(path);

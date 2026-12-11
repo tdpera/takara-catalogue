@@ -24,4 +24,5 @@ export const pageTitle = "font-display text-[2rem] leading-tight";
 /** Selectable option (karat, category, status, tabs): a square hairline box, solid ink when chosen. */
 export const chip =
   "inline-flex min-h-11 cursor-pointer items-center justify-center rounded-[2px] border border-line bg-surface px-4 text-[15px] font-medium transition-colors duration-200 hover:border-ink/40";
-export const chipOn = "border-ink bg-ink text-paper hover:border-ink";
+// "!" because chip's own bg-surface would otherwise win (same property, earlier in the CSS).
+export const chipOn = "border-ink! bg-ink! text-paper! hover:border-ink!";

@@ -105,7 +105,7 @@ describe("Needs attention", () => {
     ok(await db.from("ai_requests").insert({ shop_id: shop, user_id: owner.id, status: "error" }));
     ok(await db.from("pieces").insert({ shop_id: shop, name: "Photo never arrived", category: "Ring", karat: 22, gross_g: 5, making_per_g: 17, created_by: owner.id, created_at: twoDays }));
     const row = (ok(await takara.db.rpc("admin_shops")) as { id: string; health: Record<string, number> }[]).find((r) => r.id === shop)!;
-    expect(row.health).toEqual({ choices_waiting: 1, ai_errors_7d: 1, no_photo: 1 });
+    expect(row.health).toEqual({ choices_waiting: 1, ai_errors_7d: 1, no_photo: 1, messages_waiting: 0 });
     const detail = ok(await takara.db.rpc("admin_shop", { p_shop: shop })) as { status: string; health: Record<string, number> };
     expect(detail.status).toBe("active");
     expect(detail.health.choices_waiting).toBe(1);

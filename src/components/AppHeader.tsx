@@ -6,6 +6,8 @@ import { LanguagePicker } from "./LanguagePicker";
 import { BottomNav, NavTabs } from "./NavTabs";
 import { RatesBanner } from "./RatesBanner";
 import { ShopSwitcher } from "./ShopSwitcher";
+import { AccountMenu } from "./AccountMenu";
+import { formatPhone } from "@/lib/phone";
 import { IconPlus, Logo } from "./icons";
 import { btnGold } from "./ui";
 
@@ -23,8 +25,14 @@ export async function AppHeader({
   current: Membership;
   onRatesPage?: boolean;
 }) {
-  const { user } = await requireShop();
+  const { user, supabase } = await requireShop();
   const { t } = await getT();
+  const [{ data: profile }, { data: unread }] = await Promise.all([
+    supabase.from("profiles").select("display_name").eq("user_id", user.id).maybeSingle(),
+    supabase.rpc("support_unread", { p_shop: current.shop_id }),
+  ]);
+  const phone = user.phone ? formatPhone("+" + user.phone.replace(/\D/g, "")) : (user.email ?? "");
+  const unreadCount = typeof unread === "number" ? unread : 0;
   return (
     <>
       <header className="relative z-30 bg-paper/95 backdrop-blur-md md:sticky md:top-0">
@@ -50,12 +58,13 @@ export async function AppHeader({
             </span>
             <QueueStatus userId={user.id} shopId={current.shop_id} />
             <LanguagePicker compact />
+            <AccountMenu userId={user.id} name={profile?.display_name ?? null} phone={phone} unread={unreadCount} />
           </div>
         </div>
         <NavTabs />
         <RatesBanner shopId={current.shop_id} isAdmin={current.role !== "salesperson"} onRatesPage={onRatesPage} />
       </header>
-      <BottomNav />
+      <BottomNav unread={unreadCount} />
     </>
   );
 }

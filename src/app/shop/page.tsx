@@ -10,7 +10,7 @@ import { DemoButton } from "@/components/DemoButton";
 import { isDemoPhone } from "@/lib/demo";
 import { whiteProvider } from "@/lib/white/config";
 import { WhiteAll } from "@/components/shop/WhiteAll";
-import { IconChart, IconChevron, IconCoins, IconGlobe, IconUsers, Logo } from "@/components/icons";
+import { IconChart, IconChat, IconChevron, IconCoins, IconGlobe, IconUsers, Logo } from "@/components/icons";
 
 export const metadata: Metadata = { title: "Shop" };
 // Loading the demo shop draws and uploads its pictures (10-20 s).
@@ -41,6 +41,7 @@ export default async function ShopPage() {
     },
     { href: "/report", Icon: IconChart, title: t("shop.report"), text: t("shop.reportText"), show: isOwner },
     { href: "/team", Icon: IconUsers, title: t("nav.team"), text: t("shop.teamText"), show: true },
+    { href: "/contact", Icon: IconChat, title: t("nav.contact"), text: t("contact.shopItem"), show: true },
     { href: "/admin", Icon: Logo, title: t("shop.dashboard"), text: t("shop.dashboardText"), show: platformAdmin === true },
   ].filter((i) => i.show);
 

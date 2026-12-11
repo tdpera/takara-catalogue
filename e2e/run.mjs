@@ -16,7 +16,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..");
 const tmp = join(here, ".tmp");
 const args = process.argv.slice(2);
-const ALL = ["capture", "ai", "catalogue", "share", "site", "media"];
+const ALL = ["capture", "ai", "catalogue", "share", "site", "media", "staff", "contact"];
 const suites = args.filter((a) => ALL.includes(a));
 
 if (!args.includes("--yes")) {

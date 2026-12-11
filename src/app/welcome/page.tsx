@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getMemberships, requireUser } from "@/lib/session";
 import { formatPhone } from "@/lib/phone";
@@ -48,6 +49,9 @@ export default async function WelcomePage() {
   if (req) {
     const pending = req.status === "pending";
     const owner = req.role === "owner";
+    // "Contact Takara" works for shops that aren't open yet: replies wait there.
+    const { data: unread } = await supabase.rpc("support_unread", { p_shop: req.id });
+    const unreadCount = typeof unread === "number" ? unread : 0;
     return (
       <AuthShell>
         <h1 className="font-display text-[1.6rem] leading-tight">
@@ -56,6 +60,12 @@ export default async function WelcomePage() {
         <div className="mt-3 space-y-3">
           <p>{pending ? (owner ? t("welcome.pendingBody", { phone: isolated }) : t("welcome.pendingStaff", { shop: req.name })) : t("welcome.suspendedBody")}</p>
           {pending && <p className="text-sm text-muted">{t("welcome.requested", { date: formatDubaiDateTime(req.created_at, locale) })}</p>}
+          <Link href={`/contact?shop=${req.id}`} className="flex w-fit items-center gap-2 font-semibold text-gold underline underline-offset-4">
+            {t("contact.messageTakara")}
+            {unreadCount > 0 && (
+              <span className="rounded-full bg-gold-soft px-2 text-[12px] font-semibold text-gold no-underline">{t("contact.newCount", { count: unreadCount })}</span>
+            )}
+          </Link>
           {takara && (
             <a
               href={whatsappLink(takara, t("welcome.takaraMessage", { shop: req.name, phone }))}
@@ -93,6 +103,8 @@ export default async function WelcomePage() {
         <h2 className="font-display text-xl">{t("welcome.createTitle")}</h2>
         <CreateShopForm />
       </section>
+      <div className="gold-rule my-6 opacity-50" />
+      <SignOutButton userId={user.id} />
     </AuthShell>
   );
 }

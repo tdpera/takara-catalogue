@@ -6,7 +6,7 @@ import { aiCostUsd, formatUsd, type TokenUse } from "@/lib/ai-cost";
 import { delta, type Stats } from "@/lib/report";
 import { needsAttention, shopIssues, type ShopHealth, type ShopStatus } from "@/lib/shop-issues";
 import { MonthBars } from "@/components/report/MonthBars";
-import { IssueChip, issueText, OwnerPhone, StatusBadge, StatusButtons } from "@/components/admin/parts";
+import { IssueChip, issueHref, issueText, OwnerPhone, StatusBadge, StatusButtons } from "@/components/admin/parts";
 import type { Translate } from "@/i18n";
 
 type Overview = {
@@ -61,6 +61,8 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
   const all = (shopsRaw ?? []) as ShopRow[];
   const waiting = all.filter((s) => s.status === "pending" && !s.is_demo).sort((a, b) => a.created_at.localeCompare(b.created_at));
   const issues = needsAttention(all);
+  // "Contact Takara" messages no Takara admin has read yet, across every shop.
+  const messagesWaiting = all.reduce((n, s) => n + (s.health.messages_waiting ?? 0), 0);
   const c = o.current, p = o.previous;
   const webSales = (s: Stats) => (s.sold_by.website?.count ?? 0) + (s.sold_by.tray?.count ?? 0);
   const th = (key: Sort, label: string) => (
@@ -74,7 +76,10 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
       <div>
         <h1 className="font-display text-[2.2rem] leading-tight">{t("admin.title")}</h1>
         <p className="mt-1 text-muted">{t("admin.intro")}</p>
-        <p className="mt-2">
+        <p className="mt-2 flex flex-wrap gap-x-6 gap-y-1">
+          <Link href="/admin/messages" className={`caps text-[12px] font-semibold hover:underline ${messagesWaiting > 0 ? "text-danger" : "text-gold"}`}>
+            {messagesWaiting > 0 ? t("contact.messagesLinkWaiting", { count: messagesWaiting }) : t("contact.messagesLink")}
+          </Link>
           <Link href="/admin/white-test" className="caps text-[12px] font-semibold text-gold hover:underline">{t("admin.servicesLink")}</Link>
         </p>
       </div>
@@ -110,7 +115,7 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
           <ul className="mt-3 divide-y divide-line rounded-[2px] border border-line bg-surface">
             {issues.slice(0, 30).map(({ shop, issue }) => (
               <li key={shop.id + issue.kind}>
-                <Link href={`/admin/shops/${shop.id}`} className="flex min-h-11 items-center gap-3 px-4 py-2.5 hover:bg-paper">
+                <Link href={issueHref(shop.id, issue)} className="flex min-h-11 items-center gap-3 px-4 py-2.5 hover:bg-paper">
                   <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${issue.level >= 3 ? "bg-danger" : issue.level === 2 ? "bg-warn" : "bg-gold-line"}`} />
                   <span><span className="font-semibold">{shop.name}</span>: {issueText(issue, t)}</span>
                 </Link>

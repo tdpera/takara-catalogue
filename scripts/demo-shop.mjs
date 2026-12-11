@@ -9,6 +9,15 @@ import { randomUUID } from "node:crypto";
 import { demoAsset, demoManifest } from "./demo-photos/assets.mjs";
 
 export const DEMO_SHOP_NAME = "Demo Store";
+// Names the demo shop was given by default before. A rebuild replaces these with DEMO_SHOP_NAME,
+// but keeps a name typed in for a pitch ("Shop name for this pitch").
+export const LEGACY_DEMO_NAMES = ["Al Noor Jewellers (demo)"];
+
+/** The name a rebuilt demo shop takes, given the current one's (or none). */
+export function demoNameFor(oldName) {
+  const name = (oldName ?? "").trim();
+  return name && !LEGACY_DEMO_NAMES.includes(name) ? name : DEMO_SHOP_NAME;
+}
 
 // ------------------------------------------------------------------ demo content
 

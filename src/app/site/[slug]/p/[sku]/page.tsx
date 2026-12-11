@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
 import { getSite, getSitePiece, siteContext } from "@/lib/site-data";
+import { SiteMissing } from "@/components/site/SiteMissing";
 import { siteOrigin } from "@/lib/site-origin";
 import { formatDubaiDateTime, formatGrams } from "@/lib/format";
 import { whatsappLink } from "@/lib/share-message";
@@ -32,7 +32,7 @@ export default async function SitePiecePage({ params }: P) {
   const sku = decodeURIComponent(rawSku);
   const site = (await getSite(slug))!;
   const piece = await getSitePiece(slug, sku);
-  if (!piece) notFound();
+  if (!piece) return <SiteMissing />; // not indexed: see generateMetadata
   const { base, locale } = await siteContext(slug);
   const t = makeT(locale);
   const origin = await siteOrigin(slug);

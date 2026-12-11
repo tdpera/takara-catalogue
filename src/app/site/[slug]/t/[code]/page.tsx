@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
 import { getSite, getTrayView, siteContext } from "@/lib/site-data";
+import { SiteMissing } from "@/components/site/SiteMissing";
 import { appOrigin } from "@/lib/site-origin";
 import { formatGrams } from "@/lib/format";
 import { makeT, type MessageKey } from "@/i18n";
@@ -13,7 +13,7 @@ export default async function TrayCodePage({ params }: { params: Promise<{ slug:
   const { slug, code } = await params;
   const site = (await getSite(slug))!;
   const tray = await getTrayView(slug, code);
-  if (!tray) notFound();
+  if (!tray) return <SiteMissing />; // never indexed (metadata above)
   const { base, locale } = await siteContext(slug);
   const t = makeT(locale);
   return (

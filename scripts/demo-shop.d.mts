@@ -2,6 +2,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 export const DEMO_SHOP_NAME: string;
+export const LEGACY_DEMO_NAMES: string[];
+export function demoNameFor(oldName: string | null | undefined): string;
 export const RATE24: number;
 export const RATES: Record<string, string>;
 export const PIECES: { art: string; name: string; category: string; karat: number; gross_g: string; status?: string; spin?: boolean }[];

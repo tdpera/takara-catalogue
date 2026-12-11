@@ -11,7 +11,7 @@ import { revalidatePath } from "next/cache";
 import { requireShop, requireUser, SHOP_COOKIE } from "@/lib/session";
 import { isDemoPhone } from "@/lib/demo";
 import { demoDb } from "@/lib/supabase/admin";
-import { DEMO_SHOP_NAME, loadDemoShop } from "../../scripts/demo-shop.mjs";
+import { demoNameFor, loadDemoShop } from "../../scripts/demo-shop.mjs";
 import type { MessageKey } from "@/i18n";
 
 export async function loadDemo(): Promise<{ ok: true } | { error: MessageKey }> {
@@ -19,8 +19,9 @@ export async function loadDemo(): Promise<{ ok: true } | { error: MessageKey }> 
   if (!isDemoPhone(user.phone)) return { error: "common.notAllowed" };
   try {
     const db = demoDb();
-    const { data: old } = await db.from("shops").select("name").eq("is_demo", true).eq("created_by", user.id).limit(1).maybeSingle<{ name: string }>();
-    const r = await loadDemoShop(db, { ownerId: user.id, ownerPhone: "+" + (user.phone ?? "").replace(/\D/g, ""), name: old?.name ?? DEMO_SHOP_NAME });
+    // Keep a pitch name; an old default name ("Al Noor Jewellers (demo)") becomes "Demo Store".
+    const { data: old } = await db.from("shops").select("name").eq("is_demo", true).eq("created_by", user.id).order("created_at", { ascending: false }).limit(1).maybeSingle<{ name: string }>();
+    const r = await loadDemoShop(db, { ownerId: user.id, ownerPhone: "+" + (user.phone ?? "").replace(/\D/g, ""), name: demoNameFor(old?.name) });
     (await cookies()).set(SHOP_COOKIE, r.shopId, { maxAge: 31536000, sameSite: "lax", path: "/", httpOnly: true });
   } catch (e) {
     console.error("[demo]", e instanceof Error ? e.message : e);

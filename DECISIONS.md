@@ -835,3 +835,21 @@ pilot on a few pieces.
   pitch", for the demo account and the demo shop only. The app, the website and every tray show
   that name. Rebuilding the demo shop keeps the name.
 - **"Shop" is now "Company"** on the tab bar (الشركة, कंपनी, കമ്പനി). The address is still `/shop`.
+
+### Final check before the production update
+
+- **The rebuilt demo shop's name.** "Keep the pitch name" would have kept production's old default
+  name, "Al Noor Jewellers (demo)". Old default names (`LEGACY_DEMO_NAMES` in
+  `scripts/demo-shop.mjs`) now become "Demo Store"; a name typed in for a pitch is still kept.
+- **Website "not found" pages** (a piece or tray that isn't on the website) render their message
+  themselves instead of calling `notFound()`. The app's loading screen had usually started
+  streaming by then, so the switch happened in the browser and sometimes logged React error 419
+  (about 1 load in 40). They were already served with status 200 in that case, and they stay
+  out of search engines (`noindex`).
+- **Rehearsed the update** on a database at production's version (2026120401) with the old demo
+  shop and a "Thiago" shop: `update-staff-contact.sql` applies cleanly, and the result has exactly
+  the same schema and grants as a fresh install. Then: rebuild → "Demo Store" with Fatima on the
+  founders' number in English; Thiago deleted in /admin; the demo number lands on Demo Store; a
+  pitch name survives a rebuild.
+- **Rebuild time:** 289 requests to Supabase (about 100 one after another): 3 s locally, 11 s
+  with 80 ms added to each request, well inside the page's 60 s limit.

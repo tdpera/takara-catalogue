@@ -88,14 +88,14 @@ Open http://localhost:3000 and sign in with **050 000 0001**. No message is sent
 code is always **123456**. The test numbers `050 000 0001` to `050 000 0004` are set in
 `supabase/config.toml`.
 
-`pnpm seed` creates **Al Noor Jewellers (demo)**:
+`pnpm seed` creates **Demo Store**:
 - 10 pieces (bangles, rings, chain, necklace, jhumkas, pendant, bracelet, bridal set), two with
   360° spins, one reserved and one sold;
-- today's gold rates;
-- a client and a live share link (printed at the end).
+- today's gold rates, a team of 4 sample staff with their sections;
+- two clients with Digital trays (one opened 7 times) and their messages, and a website.
 
-The owner is 050 000 0001 and a salesperson is 050 000 0002. Pictures are drawn illustrations
-marked "DEMO". Running it again replaces the demo shop.
+The owner is 050 000 0001 and a salesperson is 050 000 0002. Pictures are photo-quality renders
+(`scripts/demo-photos`). Running it again replaces the demo shop.
 
 To try AI fill locally, add `ANTHROPIC_API_KEY` to `.env.local` and restart `pnpm dev`.
 
